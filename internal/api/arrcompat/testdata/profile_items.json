@@ -1,0 +1,11 @@
+{"upgradeAllowed":true,"cutoff":1001,"minFormatScore":10,"cutoffFormatScore":500,
+ "items":[
+  {"quality":{"id":0,"name":"Unknown"},"items":[],"allowed":false},
+  {"quality":{"id":1,"name":"SDTV"},"items":[],"allowed":false},
+  {"quality":{"id":4,"name":"HDTV-720p"},"items":[],"allowed":false},
+  {"id":1000,"name":"WEB 1080p","allowed":true,"items":[
+    {"quality":{"id":3,"name":"WEBDL-1080p"},"items":[],"allowed":true},
+    {"quality":{"id":15,"name":"WEBRip-1080p"},"items":[],"allowed":true}]},
+  {"id":1001,"name":"Bluray-1080p-grp","allowed":true,"items":[
+    {"quality":{"id":7,"name":"Bluray-1080p"},"items":[],"allowed":true}]}
+ ]}

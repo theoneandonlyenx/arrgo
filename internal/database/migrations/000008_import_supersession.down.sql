@@ -1,0 +1,2 @@
+ALTER TABLE fulfillment_imported_media_files DROP COLUMN superseded_cleaned_at;
+ALTER TABLE fulfillment_imported_media_files DROP COLUMN superseded_path;

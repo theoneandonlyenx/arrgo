@@ -1,0 +1,11 @@
+/arrgo
+*.db
+*.db-shm
+*.db-wal
+config.yaml
+internal/web/static
+.worktrees/
+
+frontend/node_modules/
+tmp/
+dist/

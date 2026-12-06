@@ -1,0 +1,15 @@
+# Cloudflare Tunnel: public HTTPS for ArrGo with no open ports.
+# In Cloudflare Zero Trust, create a tunnel, add a public hostname pointing at
+# http://arrgo:8090, and put the tunnel token in .env. One tunnel can carry
+# several hostnames, e.g. Seerr at http://seerr:5055 too. Protect ArrGo with
+# Cloudflare Access: its admin UI should not be open to everyone. Don't route
+# Jellyfin through Cloudflare; its terms restrict video streaming.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - arrgo

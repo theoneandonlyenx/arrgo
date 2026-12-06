@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in ArrGo is broken or behaves wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Remove API keys, passwords, hostnames and IPs from anything you paste.
+        Security problems go through [private reporting](../security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Request "Some Movie (2020)" from Seerr
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ArrGo version or commit
+      placeholder: e.g. 5089a63
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run ArrGo?
+      options:
+        - Docker Compose (deploy/)
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: qbittorrent
+    attributes:
+      label: qBittorrent version
+      placeholder: e.g. 5.3.1
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: From `docker compose logs arrgo` or the Logs page. Redact secrets.
+      render: text

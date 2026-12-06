@@ -1,0 +1,219 @@
+{
+ "total_pages": 1,
+ "total_count": 5,
+ "per_page": 50,
+ "page": 1,
+ "data": [
+  {
+   "id": "11180795",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "11180795",
+    "language": "en",
+    "download_count": 1486,
+    "new_download_count": 575,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 29.97,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": false,
+    "foreign_parts_only": false,
+    "upload_date": "2026-02-12T15:01:28Z",
+    "ai_translated": false,
+    "nb_cd": 1,
+    "slug": "13571539-harbor-light-2001-1080p-bluray-x264-aac5-1-group",
+    "machine_translated": false,
+    "release": "Harbor.Light.2001.1080p.BluRay.x264.AAC5.1-GROUP",
+    "legacy_subtitle_id": 13571539,
+    "feature_details": {
+     "feature_id": 880011,
+     "feature_type": "Movie",
+     "year": 2001,
+     "title": "Harbor Light",
+     "movie_name": "2001 - Harbor Light",
+     "imdb_id": 9900123,
+     "tmdb_id": 4242
+    },
+    "url": "https://www.opensubtitles.com/en/subtitles/13571539-harbor-light-2001-1080p-bluray-x264-aac5-1-group",
+    "files": [
+     {
+      "file_id": 12076672,
+      "cd_number": 1,
+      "file_name": "Harbor.Light.2001.1080p.BluRay.x264.AAC5.1-GROUP.en"
+     }
+    ],
+    "moviehash_match": true
+   }
+  },
+  {
+   "id": "4500565",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "4500565",
+    "language": "en",
+    "download_count": 1588,
+    "new_download_count": 116,
+    "hearing_impaired": true,
+    "hd": true,
+    "fps": 23.976,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": false,
+    "foreign_parts_only": false,
+    "upload_date": "2016-08-28T02:25:54Z",
+    "ai_translated": false,
+    "nb_cd": 1,
+    "slug": "6719806-harbor-light-2001-1080p-webrip-dd5-1-x264-example",
+    "machine_translated": false,
+    "release": "Harbor.Light.2001.1080p.WEBRip.DD5.1.x264-EXAMPLE",
+    "legacy_subtitle_id": 6719806,
+    "feature_details": {
+     "feature_id": 880011,
+     "feature_type": "Movie",
+     "year": 2001,
+     "title": "Harbor Light",
+     "movie_name": "2001 - Harbor Light",
+     "imdb_id": 9900123,
+     "tmdb_id": 4242
+    },
+    "url": "https://www.opensubtitles.com/en/subtitles/6719806-harbor-light-2001-1080p-webrip-dd5-1-x264-example",
+    "files": [
+     {
+      "file_id": 4615005,
+      "cd_number": 1,
+      "file_name": "Harbor.Light.2001.1080p.WEBRip.DD5.1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "4496143",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "4496143",
+    "language": "en",
+    "download_count": 5818,
+    "new_download_count": 194,
+    "hearing_impaired": false,
+    "hd": false,
+    "fps": 23.98,
+    "votes": 2,
+    "ratings": 10.0,
+    "from_trusted": false,
+    "foreign_parts_only": false,
+    "upload_date": "2002-07-16T00:00:00Z",
+    "ai_translated": false,
+    "nb_cd": 2,
+    "slug": "26687-harbor-light-dvdrip-divx-sample",
+    "machine_translated": false,
+    "release": "Harbor.Light.DVDRip.Divx-SAMPLE",
+    "legacy_subtitle_id": 26687,
+    "feature_details": {
+     "feature_id": 880011,
+     "feature_type": "Movie",
+     "year": 2001,
+     "title": "Harbor Light",
+     "movie_name": "2001 - Harbor Light",
+     "imdb_id": 9900123,
+     "tmdb_id": 4242
+    },
+    "url": "https://www.opensubtitles.com/en/subtitles/26687-harbor-light-dvdrip-divx-sample",
+    "files": [
+     {
+      "file_id": 4609805,
+      "cd_number": 1,
+      "file_name": "Harbor Light CD1"
+     },
+     {
+      "file_id": 4609820,
+      "cd_number": 2,
+      "file_name": "Harbor Light CD2"
+     }
+    ]
+   }
+  },
+  {
+   "id": "8530209",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "8530209",
+    "language": "en",
+    "download_count": 748,
+    "new_download_count": 423,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 0.0,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": false,
+    "foreign_parts_only": false,
+    "upload_date": "2024-08-01T01:29:48Z",
+    "ai_translated": false,
+    "nb_cd": 1,
+    "slug": "harbor-light-2001-1080p-amzn",
+    "machine_translated": false,
+    "release": "Harbor.Light.2001.1080p.AMZN.director commentary",
+    "legacy_subtitle_id": 12570772,
+    "feature_details": {
+     "feature_id": 880011,
+     "feature_type": "Movie",
+     "year": 2001,
+     "title": "Harbor Light",
+     "movie_name": "2001 - Harbor Light",
+     "imdb_id": 9900123,
+     "tmdb_id": 4242
+    },
+    "url": "https://www.opensubtitles.com/en/subtitles/harbor-light-2001-1080p-amzn",
+    "files": [
+     {
+      "file_id": 9453439,
+      "cd_number": 1,
+      "file_name": "Harbor.Light.2001.1080p.[eng].director commentary"
+     }
+    ]
+   }
+  },
+  {
+   "id": "6653551",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "6653551",
+    "language": "en",
+    "download_count": 896,
+    "new_download_count": 245,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 23.976,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": false,
+    "foreign_parts_only": false,
+    "upload_date": "2022-07-16T10:55:31Z",
+    "ai_translated": false,
+    "nb_cd": 1,
+    "slug": "harbor-light-2001-1080p-x265",
+    "machine_translated": false,
+    "release": "Harbor Light (2001).1080p.x265",
+    "legacy_subtitle_id": 9171610,
+    "feature_details": {
+     "feature_id": 880011,
+     "feature_type": "Movie",
+     "year": 2001,
+     "title": "Harbor Light",
+     "movie_name": "2001 - Harbor Light",
+     "imdb_id": 9900123,
+     "tmdb_id": 4242
+    },
+    "url": "https://www.opensubtitles.com/en/subtitles/harbor-light-2001-1080p-x265",
+    "files": [
+     {
+      "file_id": 7622712,
+      "cd_number": 1,
+      "file_name": "Harbor Light (2001).1080p.x265.en"
+     }
+    ]
+   }
+  }
+ ]
+}

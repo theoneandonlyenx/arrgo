@@ -1,0 +1,1 @@
+ALTER TABLE shows ADD COLUMN next_count INTEGER;

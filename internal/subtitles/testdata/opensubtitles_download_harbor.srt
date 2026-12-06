@@ -1,0 +1,9 @@
+1
+00:02:20,059 --> 00:02:23,771
+The train leaves at nine.
+Bring the blue umbrella.
+
+2
+00:02:23,896 --> 00:02:27,108
+I left it at the station.
+We can buy another one.

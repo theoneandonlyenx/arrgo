@@ -1,0 +1,67 @@
+# Geoblocking front door for the public tunnels. Plain HTTP on the Compose
+# network only; the tunnels terminate TLS. Point each tunnel at one listener:
+#   :9080 -> Jellyfin (use a non-Cloudflare tunnel such as Localtonet)
+#   :9081 -> Seerr    (Cloudflare Tunnel: http://caddy:9081)
+#   :9082 -> ArrGo    (Cloudflare Tunnel: http://caddy:9082)
+#
+# Allowed: every country in GEOBLOCK_COUNTRIES, plus the subdivisions in
+# GEOBLOCK_SUBDIVISIONS of GEOBLOCK_SUBDIVISION_COUNTRY. Everything else is
+# proxied to a dead port, so the tunnel shows a 502.
+#
+# Caddy is reachable only from containers on this network, so trusting
+# private ranges means trusting the tunnel containers. Cloudflare sets
+# CF-Connecting-IP itself. For other tunnels, strict mode takes the rightmost
+# X-Forwarded-For address that is not a container, i.e. the hop the tunnel
+# appended; a visitor cannot choose their country with a forged header.
+{
+	servers :9080 {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+	servers :9081 {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+	servers :9082 {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(geoblock) {
+	@country {
+		maxmind_geolocation {
+			db_path "/data/geolite2/GeoLite2-City.mmdb"
+			allow_countries {$GEOBLOCK_COUNTRIES:XX}
+		}
+	}
+	@subdivision {
+		maxmind_geolocation {
+			db_path "/data/geolite2/GeoLite2-City.mmdb"
+			allow_countries {$GEOBLOCK_SUBDIVISION_COUNTRY:XX}
+			allow_subdivisions {$GEOBLOCK_SUBDIVISIONS:XX}
+		}
+	}
+	handle @country {
+		reverse_proxy {args[0]}
+	}
+	handle @subdivision {
+		reverse_proxy {args[0]}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:9
+	}
+}
+
+:9080 {
+	import geoblock jellyfin:8096
+}
+
+:9081 {
+	import geoblock seerr:5055
+}
+
+:9082 {
+	import geoblock arrgo:8090
+}

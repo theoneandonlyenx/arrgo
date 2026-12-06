@@ -1,0 +1,11 @@
+# Localtonet: public tunnel with no open ports.
+# In the Localtonet dashboard, create an HTTP tunnel for this token that points
+# at a service in this stack (jellyfin:8096 for streaming, or arrgo:8090), and
+# put the auth token in .env.
+services:
+  localtonet:
+    image: localtonet/localtonet:${LOCALTONET_VERSION:-8.8.0}
+    restart: unless-stopped
+    command: ["--authtoken", "${LOCALTONET_TOKEN:?set LOCALTONET_TOKEN in .env}"]
+    depends_on:
+      - arrgo

@@ -1,0 +1,112 @@
+# Optional. ArrGo runs without this file and asks for everything it needs in
+# the browser. Values here (or ARRGO__* environment variables) seed a fresh
+# install; the TMDb key, media folders and qBittorrent connection are then
+# managed under Settings, and these values no longer override them.
+
+server:
+  port: 8090
+  host: "0.0.0.0"
+
+database:
+  path: "./arrgo.db"
+
+tmdb:
+  api_key: ""
+
+opensubtitles:
+  # api_key: ""  # Set your opensubtitles.com API key here, or configure it in Settings.
+  username: ""
+  password: ""
+
+qbittorrent:
+  url: "http://localhost:8080"
+  api_key: ""
+
+# Optional request synchronization and explicit cancellation. Keep server_key
+# stable across URL changes; replacing or restoring a Seerr database must
+# use a new key to preserve correlation evidence. ArrGo contacts Seerr only
+# when an operator selects "Cancel Seerr request" in movie removal.
+seerr:
+  url: ""
+  api_key: ""
+  server_key: ""
+  reconcile_interval_seconds: 900
+
+media:
+  movies_path: "/media/movies"
+  shows_path: "/media/tv"
+
+# Shows are refreshed from TMDb and searched every refresh_interval_seconds.
+# A wanted episode is searched release_delay_seconds after it airs. At most
+# max_active_downloads episodes of one show download at once, earliest first;
+# each finished import starts the next one.
+shows:
+  refresh_interval_seconds: 21600
+  release_delay_seconds: 0
+  max_active_downloads: 3
+
+retry_policy:
+  version: 1
+  immediate_searches: 2
+  max_searches: 6
+  initial_backoff_seconds: 300
+  max_backoff_seconds: 86400
+
+# Completed torrents require two matching filesystem observations before they
+# become verified. Media probing is disabled by default and adds no dependency.
+verification:
+  version: 1
+  minimum_bytes: 10485760
+  allowed_extensions: [".mkv", ".mp4", ".avi", ".m4v", ".webm"]
+  stability_seconds: 60
+  probe_enabled: false
+
+# Import uses same-device hardlinks when safe, otherwise an fsynced staged copy
+# followed by atomic rename. "move" removes the source only after commit.
+import:
+  version: 1
+  mode: "auto"
+
+# Local source evidence only. Sparse or expired evidence stays neutral; this
+# never bypasses quality hard-rejection rules.
+source_reliability:
+  version: 1
+  minimum_samples: 3
+  half_life_hours: 720
+  max_adjustment: 10
+
+# Scans are limited to media.movies_path, preserve evidence, and never move or
+# delete files. Media probing is optional and requires a configured probe.
+library:
+  scan_interval_seconds: 3600
+  probe_enabled: false
+
+indexers:
+  # First-run defaults. Leave base_url empty to use the bundled endpoint when
+  # one exists: BitSearch (https://bitsearch.eu) and TorrentDownload
+  # (https://www.torrentdownloads.pro) ship one. EZTV and Torznab need a URL
+  # supplied by the operator. After bootstrap, indexers
+  # are managed from the dashboard; changes here apply to fresh databases only.
+  bitsearch:
+    enabled: true
+    base_url: ""
+    api_key: "" # Optional: Leave empty for free tier, or add your BitSearch API key for premium access
+    cookie: ""
+    categories: ["movies", "tv"]
+    rate_limit_ms: 1000
+    timeout_ms: 30000
+  torrentdownload:
+    enabled: true
+    base_url: ""
+    cookie: ""
+    categories: ["movies", "tv"]
+    rate_limit_ms: 1000
+    timeout_ms: 30000
+  eztv:
+    enabled: true
+
+auth:
+  default_admin_user: "admin"
+  # Leave empty to create the admin account in the browser on first start.
+  # Only used when the database has no users yet.
+  default_admin_password: ""

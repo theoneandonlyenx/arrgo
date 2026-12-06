@@ -1,0 +1,19 @@
+# Caddy front door that only lets in visitors from the places you allow, for
+# use with the public tunnels (cloudflared.yaml, localtonet.yaml). Point the
+# tunnels at caddy:9080 (Jellyfin), caddy:9081 (Seerr) and caddy:9082 (ArrGo)
+# instead of the apps. Needs a free MaxMind GeoLite2 license key.
+services:
+  caddy:
+    build:
+      context: ./remote-access/geoblock
+    image: arrgo-caddy:local
+    restart: unless-stopped
+    environment:
+      MAXMIND_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:?set MAXMIND_LICENSE_KEY in .env}
+      GEOIP_UPDATE_HOURS: ${GEOIP_UPDATE_HOURS:-168}
+      GEOBLOCK_COUNTRIES: ${GEOBLOCK_COUNTRIES:?set GEOBLOCK_COUNTRIES in .env, e.g. "DE FR"}
+      GEOBLOCK_SUBDIVISION_COUNTRY: ${GEOBLOCK_SUBDIVISION_COUNTRY:-}
+      GEOBLOCK_SUBDIVISIONS: ${GEOBLOCK_SUBDIVISIONS:-}
+    volumes:
+      - ./remote-access/geoblock/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CONFIG_DIR:-./data}/geolite2:/data/geolite2

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
+  <item><title>Fixture Film 1999 1080p BluRay x264-GRP</title><guid>https://torznab.example/torrent/10</guid><pubDate>Thu, 02 Jan 2025 03:04:05 +0000</pubDate><torznab:attr name="infohash" value="89abcdef0123456789abcdef0123456789abcdef"/><torznab:attr name="imdb" value="133093"/><torznab:attr name="tmdbid" value="603"/><torznab:attr name="seeders" value="7"/></item>
+  <item><title>Fixture Show S02E05 720p WEB-DL</title><guid>https://torznab.example/torrent/11</guid><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98&amp;dn=Show"/><torznab:attr name="imdbid" value="tt0386676"/><torznab:attr name="tvdbid" value="73244"/></item>
+  <item><title>No Hash</title><guid>https://torznab.example/torrent/12</guid></item>
+</channel></rss>

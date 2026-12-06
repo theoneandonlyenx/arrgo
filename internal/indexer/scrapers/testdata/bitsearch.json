@@ -1,0 +1,8 @@
+{
+  "success": true,
+  "results": [
+    {"infohash":"0123456789abcdef0123456789abcdef01234567","title":"Example Movie","size":1073741824,"seeders":12,"leechers":4,"verified":true,"createdAt":"2025-01-02T03:04:05Z","tracker":"public","uploader":"release-group","url":"https://key:secret@bitsearch.example/torrent/1?token=secret#fragment"},
+    {"infohash":"0123456789abcdef0123456789abcdef01234567","title":"Example Movie Duplicate","size":-1,"seeders":-2,"leechers":-3,"verified":false,"createdAt":"2025-01-03T03:04:05Z","tracker":"public","uploader":"release-group","url":"https://bitsearch.example/torrent/2"},
+    {"title":"Missing Magnet","size":1234}
+  ]
+}

@@ -1,0 +1,63 @@
+# ArrGo + qBittorrent. Run from this directory:
+#
+#   cp .env.example .env   # accept qBittorrent's legal notice there
+#   docker compose up -d --build
+#
+# ArrGo:        http://<host>:8090 (finish setup in the browser)
+# qBittorrent:  http://<host>:8080
+#
+# Point your media server (Jellyfin, Plex, ...) at ${LIBRARY_DIR}/media.
+name: arrgo
+
+services:
+  arrgo:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: arrgo:local
+    restart: unless-stopped
+    # The entrypoint starts as root to link /media and /downloads into the one
+    # /hostdata mount (so imports can hardlink), then drops to PUID:PGID.
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      # Prefills the qBittorrent step of the setup screen.
+      ARRGO__QBITTORRENT__URL: http://qbittorrent:8080
+      # Optional. Seeds the TMDb key on a fresh install; otherwise the setup
+      # screen asks for it.
+      ARRGO__TMDB__API_KEY: ${ARRGO__TMDB__API_KEY:-}
+    volumes:
+      - ${CONFIG_DIR:-./data}/arrgo:/data
+      # Holds media/ and downloads/. One mount so imports can hardlink.
+      - ${LIBRARY_DIR:-./data/library}:/hostdata
+    ports:
+      - "${ARRGO_PORT:-8090}:8090"
+    networks:
+      default:
+        # ArrGo answers with its Sonarr API when called as "sonarr" and with
+        # its Radarr API otherwise, so Seerr picks one by hostname.
+        aliases: [radarr, sonarr]
+    depends_on:
+      - qbittorrent
+
+  qbittorrent:
+    image: qbittorrentofficial/qbittorrent-nox:${QBT_VERSION:-5.3.1-1}
+    restart: unless-stopped
+    stop_grace_period: 5m
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      # qBittorrent requires you to accept its legal notice yourself.
+      QBT_LEGAL_NOTICE: ${QBT_LEGAL_NOTICE:?read qBittorrent's legal notice, then set QBT_LEGAL_NOTICE=confirm in .env}
+      QBT_WEBUI_PORT: "8080"
+      QBT_TORRENTING_PORT: "6881"
+    volumes:
+      - ${CONFIG_DIR:-./data}/qbittorrent:/config
+      # Same path as inside the ArrGo container, so ArrGo finds the files.
+      - ${LIBRARY_DIR:-./data/library}/downloads:/downloads
+    ports:
+      - "${QBT_WEBUI_PORT:-8080}:8080"
+      - "6881:6881"
+      - "6881:6881/udp"

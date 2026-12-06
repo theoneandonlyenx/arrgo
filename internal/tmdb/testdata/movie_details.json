@@ -1,0 +1,64 @@
+{
+  "adult": false,
+  "backdrop_path": "/amelie-backdrop.jpg",
+  "budget": 10000000,
+  "genres": [
+    {"id": 35, "name": "Comedy"},
+    {"id": 10749, "name": "Romance"}
+  ],
+  "homepage": "",
+  "id": 194,
+  "imdb_id": "tt0211915",
+  "origin_country": ["FR"],
+  "original_language": "fr",
+  "original_title": "Le Fabuleux Destin d'Amélie Poulain",
+  "overview": "A shy waitress decides to change the lives of the people around her.",
+  "popularity": 31.5,
+  "poster_path": "/amelie-poster.jpg",
+  "release_date": "2001-04-25",
+  "revenue": 174000000,
+  "runtime": 122,
+  "spoken_languages": [
+    {"english_name": "French", "iso_639_1": "fr", "name": "Français"}
+  ],
+  "status": "Released",
+  "tagline": "She'll change your life.",
+  "title": "Amélie",
+  "video": false,
+  "vote_average": 7.9,
+  "vote_count": 11000,
+  "alternative_titles": {
+    "titles": [
+      {"iso_3166_1": "US", "title": "Amelie", "type": ""},
+      {"iso_3166_1": "FR", "title": "Le Fabuleux Destin d'Amélie Poulain", "type": ""},
+      {"iso_3166_1": "GB", "title": "AMÉLIE", "type": ""},
+      {"iso_3166_1": "DE", "title": " Die fabelhafte Welt der Amélie ", "type": ""},
+      {"iso_3166_1": "CA", "title": "", "type": "working title"}
+    ]
+  },
+  "translations": {
+    "translations": [
+      {
+        "iso_3166_1": "DE",
+        "iso_639_1": "de",
+        "name": "Deutsch",
+        "english_name": "German",
+        "data": {"homepage": "", "overview": "Eine schüchterne Kellnerin.", "runtime": 122, "tagline": "", "title": "Die fabelhafte Welt der Amélie"}
+      },
+      {
+        "iso_3166_1": "US",
+        "iso_639_1": "en",
+        "name": "English",
+        "english_name": "English",
+        "data": {"homepage": "", "overview": "A shy waitress.", "runtime": 0, "tagline": "", "title": ""}
+      },
+      {
+        "iso_3166_1": "IT",
+        "iso_639_1": "it",
+        "name": "Italiano",
+        "english_name": "Italian",
+        "data": {"homepage": "", "overview": "", "runtime": 122, "tagline": "", "title": "Il favoloso mondo di Amélie"}
+      }
+    ]
+  }
+}

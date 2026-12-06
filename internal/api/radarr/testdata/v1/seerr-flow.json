@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "requests": [
+    {"method": "GET", "path": "/system/status", "status": 200, "responseBody": {"runtimeName": "go"}},
+    {"method": "GET", "path": "/qualityProfile", "status": 200, "responseBody": [{"id": 1, "name": "Any"}]},
+    {"method": "GET", "path": "/rootFolder", "status": 200, "responseBody": [{"id": 1, "path": "/media/movies"}]},
+    {"method": "POST", "path": "/movie", "status": 201, "requestBody": {"title": "Fixture Movie", "tmdbId": 603, "year": 1999, "qualityProfileId": 1, "rootFolderPath": "/media/movies", "monitored": true}, "responseBody": {"title": "Fixture Movie", "tmdbId": 603, "qualityProfileId": 1, "rootFolderPath": "/media/movies", "monitored": true, "hasFile": false}},
+    {"method": "GET", "path": "/queue?page=1&pageSize=20", "status": 200, "responseBody": {"page": 1, "pageSize": 20, "totalRecords": 0, "records": []}},
+    {"method": "DELETE", "path": "/movie/{movieId}", "status": 409, "responseText": "fulfillment lifecycle unavailable\n"}
+  ]
+}

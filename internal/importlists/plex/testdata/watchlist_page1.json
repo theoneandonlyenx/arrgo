@@ -1,0 +1,5 @@
+{"MediaContainer":{"totalSize":101,"size":100,"Metadata":[
+  {"type":"movie","title":"Fight Club","year":1999,"Guid":[{"id":"imdb://tt0137523"},{"id":"tmdb://550"},{"id":"tvdb://1234"}]},
+  {"type":"show","title":"Game of Thrones","year":2011,"Guid":[{"id":"imdb://tt0944947"},{"id":"tmdb://1399"},{"id":"tvdb://121361"}]},
+  {"type":"movie","title":"No Guids","year":2020}
+]}}

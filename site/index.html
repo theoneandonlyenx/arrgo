@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArrGo: one small Go binary instead of Radarr, Sonarr, Prowlarr and Bazarr</title>
+<meta name="description" content="Request a movie or show, and ArrGo finds it, downloads it with qBittorrent, Transmission or Deluge, checks the files, and files it into your library, ready for Jellyfin, Emby or Plex.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ArrGo">
+<meta property="og:description" content="One small Go binary instead of Radarr, Sonarr, Prowlarr and Bazarr.">
+<meta property="og:image" content="https://theoneandonlyenx.github.io/arrgo/screenshots/library.png">
+<meta name="theme-color" content="#2b2823">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root{--bg:#efeadd;--fg:#2b2823;--muted:#6b645a;--card:#f7f4ec;--line:#d9d2c0;--accent:#c4512b;--accent-bg:#ec7650;--on-accent:#2b2823}
+@media (prefers-color-scheme:dark){:root{--bg:#2b2823;--fg:#efeadd;--muted:#b3ab9b;--card:#35312b;--line:#4a443b;--accent:#ec7650}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:60rem;margin:0 auto;padding:0 1.25rem}
+section{padding:2.5rem 0}
+h1,h2,h3{line-height:1.2;margin:0 0 .75rem}
+h2{font-size:1.6rem}
+p{margin:0 0 1rem}
+.hero{text-align:center;padding:3rem 0 2rem}
+.hero img{width:96px;height:96px}
+.hero h1{font-size:2.4rem;margin:1rem 0 .5rem}
+.tag{font-size:1.2rem;font-weight:600;max-width:34rem;margin:0 auto 1rem}
+.sub{color:var(--muted);max-width:36rem;margin:0 auto 1.5rem}
+.btns{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center}
+.btn{display:inline-block;padding:.65rem 1.25rem;border-radius:.6rem;border:2px solid var(--accent-bg);color:var(--fg);text-decoration:none;font-weight:600}
+.btn.primary{background:var(--accent-bg);color:var(--on-accent)}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+ul.why{padding-left:1.25rem}
+ul.why li{margin-bottom:.5rem}
+.grid{display:grid;gap:1rem;grid-template-columns:1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.1rem}
+.card h3{font-size:1.05rem}
+.card p{margin:0;color:var(--muted);font-size:.95rem}
+.shots{display:grid;gap:1rem;grid-template-columns:1fr}
+.shots figure{margin:0}
+.shots img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:.6rem;background:var(--card)}
+.shots figcaption{font-size:.9rem;color:var(--muted);margin-top:.35rem}
+.phones{display:grid;gap:1rem;grid-template-columns:1fr 1fr;max-width:28rem}
+pre{background:#1f1d19;color:#efeadd;padding:1rem;border-radius:.6rem;overflow-x:auto;font-size:.9rem;line-height:1.5}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+footer{border-top:1px solid var(--line);padding:1.5rem 0 2.5rem;color:var(--muted);font-size:.95rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-between}
+@media (min-width:600px){.grid{grid-template-columns:1fr 1fr}.shots{grid-template-columns:1fr 1fr}.hero h1{font-size:3rem}}
+@media (min-width:900px){.grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <img src="logo.svg" alt="ArrGo logo" width="96" height="96">
+  <h1>ArrGo</h1>
+  <p class="tag">One small Go binary instead of Radarr, Sonarr, Prowlarr and Bazarr.</p>
+  <p class="sub">Request a movie or show, and ArrGo finds it, downloads it with qBittorrent, Transmission or Deluge, checks the files, and files it into your library, ready for Jellyfin, Emby or Plex.</p>
+  <div class="btns">
+    <a class="btn primary" href="https://github.com/theoneandonlyenx/arrgo">View on GitHub</a>
+    <a class="btn" href="https://github.com/theoneandonlyenx/arrgo/releases">Releases</a>
+  </div>
+</div></header>
+
+<main class="wrap">
+<section id="why">
+  <h2>Why ArrGo</h2>
+  <p>The classic *arr setup is four apps, four databases and four web UIs to keep in sync. ArrGo does the same core job in one process with one SQLite file. It speaks enough of the Radarr and Sonarr APIs that <a href="https://github.com/seerr-team/seerr">Seerr</a> (Jellyseerr / Overseerr) talks to it as if nothing changed.</p>
+  <p>It is built to be careful with your library:</p>
+  <ul class="why">
+    <li>A torrent that vanishes from the download client is never counted as a success.</li>
+    <li>Nothing is "done" until the files on disk are verified against what you asked for and safely imported.</li>
+    <li>Every search, retry and import is stored, so a restart or a download client outage never loses progress or invents it.</li>
+  </ul>
+</section>
+
+<section id="features">
+  <h2>Features</h2>
+  <div class="grid">
+    <div class="card"><h3>🎬 Movies and TV</h3><p>Track titles from TMDb, monitor them, and grab releases automatically within quality profiles (resolution, codecs, languages, size).</p></div>
+    <div class="card"><h3>🔎 Built-in indexers</h3><p>BitSearch, TorrentDownload, EZTV and any Torznab endpoint, managed from the UI. Prowlarr can sync indexers in and autobrr can push releases.</p></div>
+    <div class="card"><h3>📂 Import an existing library</h3><p>Scans your movie and TV folders, matches each title to TMDb, and lets you fix matches before importing. Files are registered where they are: nothing is moved, copied or renamed.</p></div>
+    <div class="card"><h3>⬇️ Download clients</h3><p>qBittorrent, Transmission and Deluge, with remote path mappings when the client runs in another container or machine.</p></div>
+    <div class="card"><h3>✅ Verified imports</h3><p>Files are checked before import. Imports hardlink when possible, otherwise they copy to a staging file and atomically rename it.</p></div>
+    <div class="card"><h3>🏷️ Naming and root folders</h3><p>Token-based naming with a live preview, several root folders per media type, durable renaming of existing files and moving a title between roots.</p></div>
+    <div class="card"><h3>🔁 Durable retries</h3><p>Failed or stalled downloads are retried and replaced on a schedule that survives restarts.</p></div>
+    <div class="card"><h3>📋 Import lists</h3><p>Add titles from Trakt, IMDb, TMDb and the Plex watchlist on a schedule, with an exclusion list.</p></div>
+    <div class="card"><h3>💬 Subtitles</h3><p>Native OpenSubtitles.com search, matching and download with per-title language profiles.</p></div>
+    <div class="card"><h3>🤝 Seerr compatible</h3><p>Radarr- and Sonarr-compatible APIs, plus optional request sync and cancellation.</p></div>
+    <div class="card"><h3>🔔 Notifications</h3><p>Discord, Telegram, ntfy, Pushover, Gotify, Apprise, webhooks, Jellyfin, Emby and Plex library refresh, and web push to your phone.</p></div>
+    <div class="card"><h3>📱 Mobile first</h3><p>A web UI that works on a phone, installs to the home screen, and has light and dark themes.</p></div>
+  </div>
+</section>
+
+<section id="screenshots">
+  <h2>Screenshots</h2>
+  <div class="shots">
+    <figure><img src="screenshots/library.png" alt="The library view" loading="lazy"><figcaption>Library</figcaption></figure>
+    <figure><img src="screenshots/title.png" alt="A title page" loading="lazy"><figcaption>Title</figcaption></figure>
+    <figure><img src="screenshots/activity.png" alt="The activity view" loading="lazy"><figcaption>Activity</figcaption></figure>
+    <figure><img src="screenshots/settings.png" alt="The settings view" loading="lazy"><figcaption>Settings</figcaption></figure>
+  </div>
+  <div class="phones" style="margin-top:1rem">
+    <figure class="shots" style="display:block;margin:0"><img src="screenshots/mobile-library.png" alt="The library view on a phone" loading="lazy"><figcaption>Library on a phone</figcaption></figure>
+    <figure class="shots" style="display:block;margin:0"><img src="screenshots/mobile-title.png" alt="A title page on a phone" loading="lazy"><figcaption>Title on a phone</figcaption></figure>
+  </div>
+</section>
+
+<section id="quick-start">
+  <h2>Quick start</h2>
+  <p>You need Docker with Compose and a free <a href="https://www.themoviedb.org/settings/api">TMDb API key</a>.</p>
+<pre><code>git clone https://github.com/theoneandonlyenx/arrgo.git
+cd arrgo/deploy
+cp .env.example .env          # set QBT_LEGAL_NOTICE=confirm after reading qBittorrent's notice
+docker compose up -d --build</code></pre>
+  <p>Open <code>http://localhost:8090</code> and follow the setup screen. It creates your admin account, checks your TMDb key, confirms the media folders and connects qBittorrent.</p>
+  <p>Each release also publishes a multi-arch image, <code>ghcr.io/theoneandonlyenx/arrgo</code> (amd64 and arm64), and static Linux binaries on the <a href="https://github.com/theoneandonlyenx/arrgo/releases">Releases</a> page.</p>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <span>MIT license</span>
+  <a href="https://github.com/theoneandonlyenx/arrgo">github.com/theoneandonlyenx/arrgo</a>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Runtime state generated on the host: never ships, never commits.
+data/
+.env
+*.local.yaml

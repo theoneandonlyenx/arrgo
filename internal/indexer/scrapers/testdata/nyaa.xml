@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa">
+  <channel>
+    <title>Nyaa - Home - Torrent File RSS</title>
+    <item>
+      <title>[Group] Example Show - S01E01 [1080p]</title>
+      <link>https://nyaa.si/download/1789051.torrent</link>
+      <guid isPermaLink="true">https://nyaa.si/view/1789051</guid>
+      <pubDate>Sat, 09 Sep 2023 12:34:56 -0000</pubDate>
+      <nyaa:seeders>12</nyaa:seeders>
+      <nyaa:leechers>4</nyaa:leechers>
+      <nyaa:infoHash>0123456789abcdef0123456789abcdef01234567</nyaa:infoHash>
+      <nyaa:categoryId>1_2</nyaa:categoryId>
+      <nyaa:category>Anime - English-translated</nyaa:category>
+      <nyaa:size>1.4 GiB</nyaa:size>
+      <nyaa:trusted>Yes</nyaa:trusted>
+    </item>
+    <item>
+      <title>Dead Listing With No Real Swarm</title>
+      <link>https://nyaa.si/download/1789052.torrent</link>
+      <guid isPermaLink="true">https://nyaa.si/view/1789052</guid>
+      <pubDate>invalid-date</pubDate>
+      <nyaa:seeders>-3</nyaa:seeders>
+      <nyaa:leechers>-1</nyaa:leechers>
+      <nyaa:infoHash>0123456789abcdef0123456789abcdef01234567</nyaa:infoHash>
+      <nyaa:categoryId>1_0</nyaa:categoryId>
+      <nyaa:category>Anime</nyaa:category>
+      <nyaa:size>N/A</nyaa:size>
+      <nyaa:trusted>No</nyaa:trusted>
+    </item>
+    <item>
+      <title>No Info Hash Present</title>
+      <link>https://nyaa.si/download/1789053.torrent</link>
+      <guid isPermaLink="true">https://nyaa.si/view/1789053</guid>
+      <nyaa:seeders>5</nyaa:seeders>
+      <nyaa:leechers>1</nyaa:leechers>
+      <nyaa:size>500 MiB</nyaa:size>
+      <nyaa:trusted>Yes</nyaa:trusted>
+    </item>
+  </channel>
+</rss>

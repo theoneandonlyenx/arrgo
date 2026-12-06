@@ -1,0 +1,4 @@
+[
+  {"id":1,"quality":{"id":3,"name":"WEBDL-1080p"},"title":"WEBDL-1080p","weight":9,"minSize":12.5,"maxSize":150,"preferredSize":95},
+  {"id":2,"quality":{"id":7,"name":"Bluray-1080p"},"title":"Bluray-1080p","weight":10,"minSize":15,"maxSize":null,"preferredSize":null}
+]

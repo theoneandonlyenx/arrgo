@@ -1,0 +1,831 @@
+[
+  {
+    "name": "movie",
+    "input": "The.Lattice.1999.1080p.BluRay.x264-GROUP",
+    "title": "The Lattice",
+    "year": 1999,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "multi episode",
+    "input": "The.Fox.S02E01-E02.1080p.WEB-DL.x265-GROUP",
+    "title": "The Fox",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 1,
+    "episodeEnd": 2
+  },
+  {
+    "name": "season pack",
+    "input": "Realm.of.Crowns.S08.2160p.WEB-DL.x265-PACK",
+    "title": "Realm of Crowns",
+    "mediaKind": "season_pack",
+    "resolution": "2160p",
+    "season": 8
+  },
+  {
+    "name": "unicode punctuation",
+    "input": "Aurélie: Le.Merveilleux.Voyage.2001.1080p.BluRay.x264-GRP",
+    "title": "Aurélie Le Merveilleux Voyage",
+    "year": 2001,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "ambiguous remake",
+    "input": "Ardent.1984.2021.1080p.WEB-DL.x264-GRP",
+    "title": "Ardent 1984",
+    "year": 2021,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "warnings": [
+      "ambiguous_year"
+    ]
+  },
+  {
+    "name": "unknown quality",
+    "input": "Artifact.2024-GROUP",
+    "title": "Artifact",
+    "year": 2024,
+    "mediaKind": "movie",
+    "warnings": [
+      "unknown_quality"
+    ]
+  },
+  {
+    "name": "unknown media kind",
+    "input": "Mystery.Release",
+    "title": "Mystery Release",
+    "mediaKind": "unknown",
+    "warnings": [
+      "unknown_media_kind",
+      "unknown_quality"
+    ]
+  },
+  {
+    "name": "scene bluray x264",
+    "input": "Origination.2010.1080p.BluRay.x264-SPARKX",
+    "title": "Origination",
+    "year": 2010,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "BluRay",
+    "codec": "x264",
+    "group": "SPARKX"
+  },
+  {
+    "name": "scene 720p bluray",
+    "input": "Scorch.1995.720p.BluRay.x264-AMICABLE",
+    "title": "Scorch",
+    "year": 1995,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "BluRay",
+    "group": "AMICABLE"
+  },
+  {
+    "name": "scene uhd remux",
+    "input": "Ardent.Part.Two.2024.2160p.UHD.BluRay.REMUX.DV.HDR.HEVC.TrueHD.7.1.Atmos-FGX",
+    "title": "Ardent Part Two",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "source": "Remux",
+    "codec": "x265",
+    "group": "FGX"
+  },
+  {
+    "name": "scene amzn web-dl",
+    "input": "The.Remainders.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUXX",
+    "title": "The Remainders",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264",
+    "group": "FLUXX"
+  },
+  {
+    "name": "scene webrip x265",
+    "input": "Hollingworth.2023.1080p.WEBRip.x265.10bit.AAC5.1-RARBX",
+    "title": "Hollingworth",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEBRip",
+    "codec": "x265",
+    "group": "RARBX"
+  },
+  {
+    "name": "scene hdtv movie",
+    "input": "Some.TV.Movie.2019.720p.HDTV.x264-DIMENSIONS",
+    "title": "Some TV Movie",
+    "year": 2019,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "HDTV",
+    "group": "DIMENSIONS"
+  },
+  {
+    "name": "scene dvdrip xvid",
+    "input": "Cubicle.Space.1999.DVDRip.XviD-DoNX",
+    "title": "Cubicle Space",
+    "year": 1999,
+    "mediaKind": "movie",
+    "resolution": "480p",
+    "source": "DVD",
+    "codec": "XviD",
+    "group": "DoNX"
+  },
+  {
+    "name": "scene proper",
+    "input": "Landfall.2016.PROPER.1080p.BluRay.x264-GECKOX",
+    "title": "Landfall",
+    "year": 2016,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "BluRay",
+    "group": "GECKOX"
+  },
+  {
+    "name": "scene repack",
+    "input": "Precept.2020.REPACK.1080p.WEB-DL.DDP5.1.H264-EVX",
+    "title": "Precept",
+    "year": 2020,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264",
+    "group": "EVX"
+  },
+  {
+    "name": "scene extended",
+    "input": "The.Wanderer.An.Unexpected.Journey.2012.EXTENDED.1080p.BluRay.x264-SPARKX",
+    "title": "The Wanderer An Unexpected Journey",
+    "year": 2012,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "BluRay"
+  },
+  {
+    "name": "scene directors cut after year",
+    "input": "Kingdom.of.Ember.2005.Directors.Cut.1080p.BluRay.x264-AMICABLE",
+    "title": "Kingdom of Ember",
+    "year": 2005,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "BluRay"
+  },
+  {
+    "name": "scene multi",
+    "input": "Le.Comte.de.Val.Noire.2024.MULTi.1080p.BluRay.x264-FHD",
+    "title": "Le Comte de Val Noire",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Multi"
+    ]
+  },
+  {
+    "name": "scene truefrench",
+    "input": "Anatomie.d.une.Fugue.2023.TRUEFRENCH.1080p.WEB-DL.H264-FRATERNiTX",
+    "title": "Anatomie d une Fugue",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "languages": [
+      "French"
+    ]
+  },
+  {
+    "name": "scene german dl",
+    "input": "Hollingworth.2023.German.DL.1080p.BluRay.x264-DETAiLX",
+    "title": "Hollingworth",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "German"
+    ],
+    "group": "DETAiLX"
+  },
+  {
+    "name": "scene german dubbed",
+    "input": "Marnie.2023.German.DUBBED.1080p.WEB.h264-WvX",
+    "title": "Marnie",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264",
+    "languages": [
+      "German"
+    ]
+  },
+  {
+    "name": "scene nordic",
+    "input": "Leviathan.Minus.One.2023.NORDiC.1080p.WEB-DL.H.265-NORViNX",
+    "title": "Leviathan Minus One",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "codec": "x265",
+    "languages": [
+      "Nordic"
+    ],
+    "group": "NORViNX"
+  },
+  {
+    "name": "scene hdcam",
+    "input": "Gravedigger.and.Badger.2024.HDCAM.x264-RGB",
+    "title": "Gravedigger and Badger",
+    "year": 2024,
+    "mediaKind": "movie",
+    "source": "CAM",
+    "group": "RGB"
+  },
+  {
+    "name": "scene telesync",
+    "input": "Within.Out.2.2024.TELESYNC.x264-SyncUX",
+    "title": "Within Out 2",
+    "year": 2024,
+    "mediaKind": "movie",
+    "source": "TS"
+  },
+  {
+    "name": "scene dvdscr",
+    "input": "Movie.Name.2021.DVDSCR.x264-GRP",
+    "title": "Movie Name",
+    "year": 2021,
+    "mediaKind": "movie",
+    "source": "SCR"
+  },
+  {
+    "name": "scene r5 xvid",
+    "input": "Old.Movie.2009.R5.XviD-GRP",
+    "title": "Old Movie",
+    "year": 2009,
+    "mediaKind": "movie",
+    "resolution": "480p",
+    "source": "R5"
+  },
+  {
+    "name": "scene 3d hou",
+    "input": "Ballast.2013.3D.HOU.1080p.BluRay.x264-GRP",
+    "title": "Ballast",
+    "year": 2013,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "scene 1080i mpeg2",
+    "input": "Concert.Film.2018.1080i.HDTV.MPEG2.DD5.1-GRP",
+    "title": "Concert Film",
+    "year": 2018,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "HDTV",
+    "codec": "MPEG2"
+  },
+  {
+    "name": "scene hddvd",
+    "input": "Falconer.Begins.2005.720p.HDDVD.x264-SiNNEX",
+    "title": "Falconer Begins",
+    "year": 2005,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "BluRay",
+    "group": "SiNNEX"
+  },
+  {
+    "name": "scene vc-1 remux",
+    "input": "Velvet.Royale.2006.1080p.BluRay.REMUX.VC-1.DTS-HD.MA.5.1-GRP",
+    "title": "Velvet Royale",
+    "year": 2006,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "Remux",
+    "codec": "VC1"
+  },
+  {
+    "name": "scene av1 web",
+    "input": "Border.War.2024.2160p.WEB-DL.AV1.Opus.5.1-GRP",
+    "title": "Border War",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "source": "WEB-DL",
+    "codec": "AV1"
+  },
+  {
+    "name": "apostrophe title",
+    "input": "Marlow's.Eleven.2001.1080p.BluRay.x264-GRP",
+    "title": "Marlow s Eleven",
+    "year": 2001,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "sequel number",
+    "input": "Tin.Tale.3.2010.1080p.BluRay.x264-GRP",
+    "title": "Tin Tale 3",
+    "year": 2010,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "numeric title",
+    "input": "700.2006.1080p.BluRay.x264-GRP",
+    "title": "700",
+    "year": 2006,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "year-like title",
+    "input": "1933.2017.1080p.WEB-DL.x264-GRP",
+    "title": "1933",
+    "year": 2017,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "warnings": [
+      "ambiguous_year"
+    ]
+  },
+  {
+    "name": "hyphenated title",
+    "input": "Web-Man.No.Way.Home.2021.1080p.WEB-DL.x264-GRP",
+    "title": "Web Man No Way Home",
+    "year": 2021,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "GRP"
+  },
+  {
+    "name": "unicode title",
+    "input": "Aurélie.2001.1080p.BluRay.x264-GRP",
+    "title": "Aurélie",
+    "year": 2001,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "aka title",
+    "input": "Le.Merveilleux.Voyage.d.Aurelie.Marchand.AKA.Aurelie.2001.1080p.BluRay.x264-GRP",
+    "title": "Le Merveilleux Voyage d Aurelie Marchand",
+    "year": 2001,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "cam title word",
+    "input": "Cam.2018.1080p.NF.WEB-DL.DDP5.1.x264-NTX",
+    "title": "Cam",
+    "year": 2018,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL"
+  },
+  {
+    "name": "dual title word",
+    "input": "Dual.2022.1080p.WEB-DL.x264-GRP",
+    "title": "Dual",
+    "year": 2022,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": []
+  },
+  {
+    "name": "proper title word",
+    "input": "Proper.Behaviour.2019.720p.WEB-DL.x264-GRP",
+    "title": "Proper Behaviour",
+    "year": 2019,
+    "mediaKind": "movie",
+    "resolution": "720p"
+  },
+  {
+    "name": "french title word",
+    "input": "French.Toast.1995.1080p.BluRay.x264-GRP",
+    "title": "French Toast",
+    "year": 1995,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": []
+  },
+  {
+    "name": "special edition after year",
+    "input": "Outsiders.1986.Special.Edition.1080p.BluRay.x264-GRP",
+    "title": "Outsiders",
+    "year": 1986,
+    "mediaKind": "movie",
+    "resolution": "1080p"
+  },
+  {
+    "name": "p2p spaced dash group",
+    "input": "Ardent Part Two (2024) 1080p BluRay x264 DDP 5.1 -GRP",
+    "title": "Ardent Part Two",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "GRP"
+  },
+  {
+    "name": "p2p parenthesised quality",
+    "input": "Prior Lives (2023) (1080p BluRay x265 10bit HEVC AAC 5.1 Tigolo)",
+    "title": "Prior Lives",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "BluRay",
+    "codec": "x265"
+  },
+  {
+    "name": "p2p bracket quality",
+    "input": "Ordinary Days (2023) [1080p] [WEB-DL] [x264] [AAC]",
+    "title": "Ordinary Days",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264"
+  },
+  {
+    "name": "p2p english tag",
+    "input": "The Zone of Concern (2023) (2160p AMZN WEB-DL H265 HDR10+ DDP 5.1 English - HONX)",
+    "title": "The Zone of Concern",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "codec": "x265",
+    "languages": [
+      "English"
+    ]
+  },
+  {
+    "name": "p2p dual audio",
+    "input": "Drifting Away (2001) (1080p BluRay x265 HEVC 10bit AAC 5.1 Dual Audio)",
+    "title": "Drifting Away",
+    "year": 2001,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Multi"
+    ]
+  },
+  {
+    "name": "zza mx",
+    "input": "Nothing Nowhere All At Once (2022) [1080p] [WEBRip] [5.1] [ZZA.MX]",
+    "title": "Nothing Nowhere All At Once",
+    "year": 2022,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEBRip",
+    "group": "ZZA"
+  },
+  {
+    "name": "zza 720p",
+    "input": "The Steel Giant (1999) [720p] [BluRay] [ZZA.MX]",
+    "title": "The Steel Giant",
+    "year": 1999,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "BluRay",
+    "group": "ZZA"
+  },
+  {
+    "name": "zza 2160p",
+    "input": "Transgalactic (2014) [2160p] [4K] [BluRay] [5.1] [ZZA.MX]",
+    "title": "Transgalactic",
+    "year": 2014,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "source": "BluRay",
+    "group": "ZZA"
+  },
+  {
+    "name": "zza am",
+    "input": "Scorch (1995) [1080p] [BluRay] [ZZA.AM]",
+    "title": "Scorch",
+    "year": 1995,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "ZZA"
+  },
+  {
+    "name": "zza stripped dot",
+    "input": "Landfall (2016) [1080p] [BluRay] [5 1] [ZZA LT]",
+    "title": "Landfall",
+    "year": 2016,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "ZZA"
+  },
+  {
+    "name": "indian bracket list",
+    "input": "Kalpa 2898 AD (2024) Hindi 1080p WEB-DL x264 [Hin + Tel + Tam] AAC ESub",
+    "title": "Kalpa 2898 AD",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Hindi",
+      "Telugu",
+      "Tamil"
+    ]
+  },
+  {
+    "name": "indian site prefix hdrip",
+    "input": "www.1ExampleHub.fi - Lyra (2023) Tamil HQ HDRip - 1080p - x264 - (DD+5.1 - 640Kbps & AAC) - 3.2GB - ESub.mkv",
+    "title": "Lyra",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "HDRip",
+    "codec": "x264",
+    "languages": [
+      "Tamil"
+    ]
+  },
+  {
+    "name": "indian dual",
+    "input": "Javan (2023) Hindi DUAL 1080p NF WEB-DL DDP5.1 x264 MSubs",
+    "title": "Javan",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Hindi",
+      "Multi"
+    ]
+  },
+  {
+    "name": "indian predvd",
+    "input": "www.5ExampleSite.mx - Devora Part 1 (2024) Telugu PreDVD 720p x264 AAC 1.4GB.mkv",
+    "title": "Devora Part 1",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "TS",
+    "languages": [
+      "Telugu"
+    ]
+  },
+  {
+    "name": "indian hdts list",
+    "input": "Pushka 2 The Reign (2024) HDTS - 720p - x264 - [Tel + Hin] - AAC - 1.2GB mkv",
+    "title": "Pushka 2 The Reign",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "TS",
+    "languages": [
+      "Telugu",
+      "Hindi"
+    ]
+  },
+  {
+    "name": "indian malayalam",
+    "input": "Manjalel Boys (2024) Malayalam 1080p WEB-DL x264 DDP5.1 ESubs",
+    "title": "Manjalel Boys",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Malayalam"
+    ]
+  },
+  {
+    "name": "indian kannada camrip",
+    "input": "Kantora (2022) Kannada CAMRip 480p x264 AAC",
+    "title": "Kantora",
+    "year": 2022,
+    "mediaKind": "movie",
+    "resolution": "480p",
+    "source": "CAM",
+    "languages": [
+      "Kannada"
+    ]
+  },
+  {
+    "name": "indian five languages",
+    "input": "TTT (2022) [Hindi + Tamil + Telugu + Malayalam + Kannada] 1080p WEB-DL x264",
+    "title": "TTT",
+    "year": 2022,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Hindi",
+      "Tamil",
+      "Telugu",
+      "Malayalam",
+      "Kannada"
+    ]
+  },
+  {
+    "name": "stripped web dl",
+    "input": "The Drop Guy 2024 1080p WEB DL DDP5 1 H 264-FLUXX",
+    "title": "The Drop Guy",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264",
+    "group": "FLUXX"
+  },
+  {
+    "name": "stripped uhd bluray",
+    "input": "Border War 2024 2160p UHD BluRay x265 10bit HDR TrueHD 7 1 Atmos-GRP",
+    "title": "Border War",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "source": "BluRay",
+    "codec": "x265"
+  },
+  {
+    "name": "stripped proper",
+    "input": "Valkyra A Dust Road Saga 2024 PROPER 1080p WEB H264-SCENE",
+    "title": "Valkyra A Dust Road Saga",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "codec": "x264",
+    "group": "SCENE"
+  },
+  {
+    "name": "stripped leading dash",
+    "input": "-  Contenders 2024 1080p AMZN WEB-DL DDP5 1 H 264-FLUXX",
+    "title": "Contenders",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "FLUXX"
+  },
+  {
+    "name": "stripped pahe",
+    "input": "Cyclones 2024 720p WEBRip x264 AAC2 0-Kora in",
+    "title": "Cyclones",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "720p",
+    "source": "WEBRip"
+  },
+  {
+    "name": "stripped mkv word",
+    "input": "Visitor Remus 2024 1080p WEBRip x265 10bit AAC5 1 mkv",
+    "title": "Visitor Remus",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "codec": "x265"
+  },
+  {
+    "name": "site bracket prefix",
+    "input": "[ www.Example.com ] - Ardent.2021.1080p.WEB-DL.x264-GRP",
+    "title": "Ardent",
+    "year": 2021,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "GRP"
+  },
+  {
+    "name": "site host tag prefix",
+    "input": "[example.to] Trickster.2019.1080p.BluRay.x264-SPARKX",
+    "title": "Trickster",
+    "year": 2019,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "SPARKX"
+  },
+  {
+    "name": "site www prefix",
+    "input": "www.Example.org    -    The Compound 2024 1080p WEB-DL x264",
+    "title": "The Compound",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL"
+  },
+  {
+    "name": "complete uhd bluray",
+    "input": "Hollingworth.2023.COMPLETE.UHD.BLURAY-SURCODX",
+    "title": "Hollingworth",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "2160p",
+    "source": "BluRay",
+    "group": "SURCODX",
+    "rawDisc": true
+  },
+  {
+    "name": "year only quality unknown",
+    "input": "Driftland 2020",
+    "title": "Driftland",
+    "year": 2020,
+    "mediaKind": "movie",
+    "warnings": [
+      "unknown_quality"
+    ]
+  },
+  {
+    "name": "fansub movie",
+    "input": "[Tora-raws] Hotaru no Kagayaki (2022) [1080p] [ENG]",
+    "title": "Hotaru no Kagayaki",
+    "year": 2022,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "group": "Tora-raws",
+    "languages": [
+      "English"
+    ]
+  },
+  {
+    "name": "hdrip xvid",
+    "input": "Leave.The.City.Behind.2023.HDRip.XviD.AC3-EVX",
+    "title": "Leave The City Behind",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "480p",
+    "source": "HDRip"
+  },
+  {
+    "name": "italian japanese codes",
+    "input": "Il.Ragazzo.e.l.Aquila.2023.iTA.JPN.WEBDL.1080p.x264-GRP",
+    "title": "Il Ragazzo e l Aquila",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "languages": [
+      "Italian",
+      "Japanese"
+    ]
+  },
+  {
+    "name": "castellano",
+    "input": "Android.Dreams.2023.CASTELLANO.1080p.BluRay.x264-GRP",
+    "title": "Android Dreams",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Spanish"
+    ]
+  },
+  {
+    "name": "vff",
+    "input": "Le.Regne.Vegetal.2023.VFF.1080p.WEB-DL.x264-GRP",
+    "title": "Le Regne Vegetal",
+    "year": 2023,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "French"
+    ]
+  },
+  {
+    "name": "korean",
+    "input": "Exhumra.2024.KOREAN.1080p.WEBRip.x264-GRP",
+    "title": "Exhumra",
+    "year": 2024,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "Korean"
+    ]
+  },
+  {
+    "name": "ger code",
+    "input": "Der.Stollen.2019.GER.1080p.WEB-DL.x264-GRP",
+    "title": "Der Stollen",
+    "year": 2019,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "languages": [
+      "German"
+    ]
+  },
+  {
+    "name": "lowercase code is not a language",
+    "input": "Some.Film.2015.1080p.web-dl.ita.x264-GRP",
+    "title": "Some Film",
+    "year": 2015,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "source": "WEB-DL",
+    "languages": []
+  },
+  {
+    "name": "no year movie-like",
+    "input": "Some.Movie.1080p.WEB-DL.x264-GRP",
+    "title": "Some Movie",
+    "mediaKind": "unknown",
+    "resolution": "1080p",
+    "source": "WEB-DL"
+  }
+]

@@ -1,0 +1,14 @@
+# Jellyfin media server, reading the library ArrGo imports into.
+# Add its movie and TV libraries at /media/movies and /media/tv.
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:${JELLYFIN_VERSION:-10.11.11}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ${CONFIG_DIR:-./data}/jellyfin/config:/config
+      - ${CONFIG_DIR:-./data}/jellyfin/cache:/cache
+      - ${LIBRARY_DIR:-./data/library}/media:/media:ro
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096"

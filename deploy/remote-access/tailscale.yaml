@@ -1,0 +1,20 @@
+# Tailscale: private HTTPS access from your own devices only (recommended).
+# Serves ArrGo at https://<TS_HOSTNAME>.<your-tailnet>.ts.net. Create an auth
+# key in the Tailscale admin console and put it in .env.
+services:
+  tailscale:
+    image: tailscale/tailscale:${TAILSCALE_VERSION:-v1.106.4}
+    restart: unless-stopped
+    # Shares ArrGo's network namespace, so 127.0.0.1:8090 is ArrGo.
+    network_mode: service:arrgo
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
+      TS_HOSTNAME: ${TS_HOSTNAME:-arrgo}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - ${CONFIG_DIR:-./data}/tailscale:/var/lib/tailscale
+      - ./remote-access/tailscale-serve:/config:ro
+    depends_on:
+      - arrgo

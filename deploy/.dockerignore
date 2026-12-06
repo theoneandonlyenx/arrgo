@@ -1,0 +1,4 @@
+# Keep the build context (repo root) lean.
+data/
+.git/
+*.log

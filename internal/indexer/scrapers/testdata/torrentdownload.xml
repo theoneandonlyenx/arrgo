@@ -1,0 +1,26 @@
+<rss version="2.0"><channel>
+  <item>
+    <title>Example Movie</title>
+    <pubDate>Thu, 02 Jan 2025 03:04:05 +0200</pubDate>
+    <link>/torrent/1</link>
+    <description></description>
+    <tracker>public</tracker>
+    <author>release-group</author>
+    <size>1610612736</size>
+    <seeders>12</seeders>
+    <leechers>4</leechers>
+    <info_hash>0123456789abcdef0123456789abcdef01234567</info_hash>
+  </item>
+  <item>
+    <title>Example Movie Duplicate</title>
+    <pubDate>Fri, 03 Jan 2025 03:04:05 +0200</pubDate>
+    <link>/torrent/2</link>
+    <description></description>
+    <tracker>public</tracker>
+    <author>release-group</author>
+    <size>536870912</size>
+    <seeders>-2</seeders>
+    <leechers>-3</leechers>
+    <info_hash>0123456789abcdef0123456789abcdef01234567</info_hash>
+  </item>
+</channel></rss>

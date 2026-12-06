@@ -1,0 +1,763 @@
+[
+  {
+    "name": "single-episode",
+    "input": "Show.Name.S01E03.1080p.BluRay.x264-GROUP",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 3,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "multi-episode-range",
+    "input": "Show.Name.S01E01-E03.720p.WEB-DL.x265",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 1,
+    "episode": 1,
+    "episodeEnd": 3,
+    "warnings": []
+  },
+  {
+    "name": "multi-episode-repeated",
+    "input": "Show.Name.S02E05E06.1080p.WEBRip",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 5,
+    "episodeEnd": 6,
+    "warnings": []
+  },
+  {
+    "name": "season-pack",
+    "input": "Show.Name.S03.2160p.REMUX",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "season_pack",
+    "resolution": "2160p",
+    "season": 3,
+    "episode": 0,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "daily-date-dots",
+    "input": "The.Daily.Show.2024.01.15.1080p.WEB-DL",
+    "title": "The Daily Show",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 0,
+    "episode": 0,
+    "episodeEnd": 0,
+    "warnings": [],
+    "airDate": "2024-01-15"
+  },
+  {
+    "name": "season-x-episode",
+    "input": "Show.Name.1x05.720p.HDTV",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 1,
+    "episode": 5,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "season-dot-episode",
+    "input": "Show.Name.1.05.1080p.WEBRip",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 5,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "special",
+    "input": "Show.Name.S00E05.720p.WEB-DL",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 0,
+    "episode": 5,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "ambiguous-episode-range",
+    "input": "Show.Name.S02E10-E02.1080p",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 10,
+    "episodeEnd": 2,
+    "warnings": [
+      "ambiguous_episode_range"
+    ]
+  },
+  {
+    "name": "mislabelled-pack-as-episode",
+    "input": "Show.Name.S01.1080p.WEB-DL",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 0,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "movie-not-tv",
+    "input": "Movie.Title.2020.1080p.BluRay.x264",
+    "title": "Movie Title",
+    "year": 2020,
+    "mediaKind": "movie",
+    "resolution": "1080p",
+    "season": 0,
+    "episode": 0,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "anime-absolute-no-season",
+    "input": "Anime.Show.101.1080p.WEB-DL",
+    "title": "Anime Show",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 0,
+    "episode": 0,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "nested-dir-path",
+    "input": "Some.Path/Show.Name.S01E02.720p.WEB-DL/Show.Name.S01E02.mkv",
+    "title": "Show Name",
+    "year": 0,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 1,
+    "episode": 2,
+    "episodeEnd": 0,
+    "warnings": []
+  },
+  {
+    "name": "scene web-dl episode",
+    "input": "Attrition.S02E01.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUXX",
+    "title": "Attrition",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 1,
+    "source": "WEB-DL",
+    "codec": "x264",
+    "group": "FLUXX"
+  },
+  {
+    "name": "scene hdtv episode",
+    "input": "The.Late.Show.S09E45.720p.HDTV.x264-SORNX",
+    "title": "The Late Show",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 9,
+    "episode": 45,
+    "source": "HDTV"
+  },
+  {
+    "name": "scene 2160p episode",
+    "input": "The.Last.of.Them.S01E03.2160p.HMAX.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUXX",
+    "title": "The Last of Them",
+    "mediaKind": "episode",
+    "resolution": "2160p",
+    "season": 1,
+    "episode": 3,
+    "codec": "x265"
+  },
+  {
+    "name": "country suffix uk",
+    "input": "Spirits.UK.S04E02.1080p.iP.WEB-DL.AAC2.0.H.264-RNX",
+    "title": "Spirits UK",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 4,
+    "episode": 2
+  },
+  {
+    "name": "show year before marker",
+    "input": "Starship.Andromeda.2004.S02E10.720p.BluRay.x264-GRP",
+    "title": "Starship Andromeda",
+    "year": 2004,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 2,
+    "episode": 10
+  },
+  {
+    "name": "p2p paren show year",
+    "input": "Daimyo (2024) S01E01 Kestrel (1080p DSNP WEB-DL x265 HEVC 10bit DDP 5.1 Silence)",
+    "title": "Daimyo",
+    "year": 2024,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 1
+  },
+  {
+    "name": "repeated two-part",
+    "input": "Neighbors.S03E24E25.720p.BluRay.x264-GRP",
+    "title": "Neighbors",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 3,
+    "episode": 24,
+    "episodeEnd": 25
+  },
+  {
+    "name": "range without e",
+    "input": "Neighbors.S01E16-17.1080p.BluRay.x264-GRP",
+    "title": "Neighbors",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 16,
+    "episodeEnd": 17
+  },
+  {
+    "name": "space between season and episode",
+    "input": "Feinberg S05 E12 1080p WEB-DL x264",
+    "title": "Feinberg",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 5,
+    "episode": 12
+  },
+  {
+    "name": "three digit episode",
+    "input": "Hayate.Shippuden.S20E500.1080p.WEB.x264-GRP",
+    "title": "Hayate Shippuden",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 20,
+    "episode": 500
+  },
+  {
+    "name": "special three digit",
+    "input": "Doctor.Zed.S00E150.1080p.WEB.h264-GRP",
+    "title": "Doctor Zed",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "episode": 150
+  },
+  {
+    "name": "season word episode word",
+    "input": "Bingo Season 3 Episode 12 1080p WEB-DL",
+    "title": "Bingo",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 3,
+    "episode": 12
+  },
+  {
+    "name": "season word ep",
+    "input": "Taskmistress Season 16 Ep 4 720p WEB",
+    "title": "Taskmistress",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 16,
+    "episode": 4
+  },
+  {
+    "name": "nxnn range",
+    "input": "Show.Name.2x05-06.720p.HDTV.x264-GRP",
+    "title": "Show Name",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 2,
+    "episode": 5,
+    "episodeEnd": 6
+  },
+  {
+    "name": "nxnn parenthesised quality",
+    "input": "Frazier 3x14 (1080p BluRay)",
+    "title": "Frazier",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 3,
+    "episode": 14,
+    "source": "BluRay"
+  },
+  {
+    "name": "repack episode",
+    "input": "Umbra.Matter.S01E04.REPACK.1080p.WEB.H264-SuccessfulFish",
+    "title": "Umbra Matter",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 4,
+    "group": "SuccessfulFish"
+  },
+  {
+    "name": "german dl episode",
+    "input": "Umbra.S01E01.German.DL.1080p.NF.WEB.x264-GRP",
+    "title": "Umbra",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 1,
+    "languages": [
+      "German"
+    ]
+  },
+  {
+    "name": "multi episode",
+    "input": "Lupine.S03E01.MULTi.1080p.NF.WEB.x264-GRP",
+    "title": "Lupine",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 3,
+    "episode": 1,
+    "languages": [
+      "Multi"
+    ]
+  },
+  {
+    "name": "pack with show year",
+    "input": "Daimyo.2024.S01.1080p.DSNP.WEB-DL.DDP5.1.H.264-FLUXX",
+    "title": "Daimyo",
+    "year": 2024,
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 1
+  },
+  {
+    "name": "pack season word dots",
+    "input": "Falling.Good.Season.5.1080p.BluRay.x264-GRP",
+    "title": "Falling Good",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 5
+  },
+  {
+    "name": "pack season complete",
+    "input": "Inheritance Season 4 Complete 720p WEB x264",
+    "title": "Inheritance",
+    "mediaKind": "season_pack",
+    "resolution": "720p",
+    "season": 4
+  },
+  {
+    "name": "pack saison",
+    "input": "Lupine.Saison.2.FRENCH.1080p.WEB.x264-GRP",
+    "title": "Lupine",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 2,
+    "languages": [
+      "French"
+    ]
+  },
+  {
+    "name": "pack temporada",
+    "input": "La.Casa.de.Cartas.Temporada.3.1080p.WEB-DL.x264-GRP",
+    "title": "La Casa de Cartas",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 3
+  },
+  {
+    "name": "pack series uk",
+    "input": "Blackwater.Series.2.DVDRip.XviD-GRP",
+    "title": "Blackwater",
+    "mediaKind": "season_pack",
+    "resolution": "480p",
+    "season": 2,
+    "source": "DVD"
+  },
+  {
+    "name": "multi season s to s",
+    "input": "Neighbors.S01-S10.1080p.BluRay.x264-GRP",
+    "title": "Neighbors",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 1,
+    "seasonEnd": 10
+  },
+  {
+    "name": "multi season short",
+    "input": "The.Cable.S01-05.720p.BluRay.x264-GRP",
+    "title": "The Cable",
+    "mediaKind": "season_pack",
+    "resolution": "720p",
+    "season": 1,
+    "seasonEnd": 5
+  },
+  {
+    "name": "multi season to",
+    "input": "Feinberg S01 to S09 1080p WEB-DL",
+    "title": "Feinberg",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 1,
+    "seasonEnd": 9
+  },
+  {
+    "name": "seasons word range",
+    "input": "Mad Women Seasons 1-7 720p BluRay x264",
+    "title": "Mad Women",
+    "mediaKind": "season_pack",
+    "resolution": "720p",
+    "season": 1,
+    "seasonEnd": 7
+  },
+  {
+    "name": "season to word",
+    "input": "The Soprani Season 1 to 6 1080p BluRay",
+    "title": "The Soprani",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 1,
+    "seasonEnd": 6
+  },
+  {
+    "name": "the complete series",
+    "input": "Glowmoth.The.Complete.Series.1080p.BluRay.x264-GRP",
+    "title": "Glowmoth",
+    "mediaKind": "season_pack",
+    "resolution": "1080p"
+  },
+  {
+    "name": "complete collection",
+    "input": "Twin Ridges Complete Collection 1080p BluRay x265",
+    "title": "Twin Ridges",
+    "mediaKind": "season_pack",
+    "resolution": "1080p"
+  },
+  {
+    "name": "full series",
+    "input": "Faulty Towers Full Series 720p BluRay",
+    "title": "Faulty Towers",
+    "mediaKind": "season_pack",
+    "resolution": "720p"
+  },
+  {
+    "name": "integrale",
+    "input": "Kaamelot.Integrale.FRENCH.1080p.BluRay.x264-GRP",
+    "title": "Kaamelot",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "languages": [
+      "French"
+    ]
+  },
+  {
+    "name": "all seasons",
+    "input": "Parks and Gardens All Seasons 1080p WEB-DL",
+    "title": "Parks and Gardens",
+    "mediaKind": "season_pack",
+    "resolution": "1080p"
+  },
+  {
+    "name": "p2p season pack",
+    "input": "Arcadia (2021) Season 2 S02 (1080p NF WEB-DL x265 HEVC 10bit EAC3 5.1 Ghost)",
+    "title": "Arcadia",
+    "year": 2021,
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 2
+  },
+  {
+    "name": "country pack",
+    "input": "Shameless.US.S05.1080p.WEB-DL.x264-GRP",
+    "title": "Shameless US",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 5
+  },
+  {
+    "name": "daily dots with guest",
+    "input": "Jimmy.Fallow.2024.03.12.Guest.Name.720p.WEB.h264-GRP",
+    "title": "Jimmy Fallow",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "airDate": "2024-03-12"
+  },
+  {
+    "name": "daily spaces leap day",
+    "input": "The Daily Show 2024 02 29 1080p WEB h264-GRP",
+    "title": "The Daily Show",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "airDate": "2024-02-29"
+  },
+  {
+    "name": "daily dashes",
+    "input": "Real.Time.with.Bob.Mercer.2023-11-03.1080p.WEB.h264-GRP",
+    "title": "Real Time with Bob Mercer",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "airDate": "2023-11-03"
+  },
+  {
+    "name": "daily compact",
+    "input": "Kenzo.20100105.HDTV.XviD-GRP",
+    "title": "Kenzo",
+    "mediaKind": "episode",
+    "resolution": "480p",
+    "airDate": "2010-01-05"
+  },
+  {
+    "name": "daily with show year",
+    "input": "The.Tonight.Show.2014.2024.05.06.720p.WEB.h264-GRP",
+    "title": "The Tonight Show",
+    "year": 2014,
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "airDate": "2024-05-06"
+  },
+  {
+    "name": "anime absolute 720p",
+    "input": "[SubsPlaza] Rantaran - 12 (720p) [1A2B3C4D].mkv",
+    "title": "Rantaran",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "group": "SubsPlaza",
+    "absoluteEpisode": 12
+  },
+  {
+    "name": "anime tora bracket tags",
+    "input": "[Tora-raws] Tsukiyo no Hiboshi - 26 [1080p][Multiple Subtitle][ENG][POR-BR]",
+    "title": "Tsukiyo no Hiboshi",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "group": "Tora-raws",
+    "absoluteEpisode": 26
+  },
+  {
+    "name": "anime v2",
+    "input": "[SubsPlaza] Marenka - 10v2 (1080p) [ABCDEF12].mkv",
+    "title": "Marenka",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 10
+  },
+  {
+    "name": "anime season dash episode",
+    "input": "[ASX] Muryoku Tensei S2 - 05 [1080p HEVC x265 10Bit][AAC]",
+    "title": "Muryoku Tensei",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 5,
+    "group": "ASX"
+  },
+  {
+    "name": "anime s01 dash episode",
+    "input": "[DKX] Lone Ascending S01 - 08 [1080p][HEVC x265 10bit][Multi-Subs]",
+    "title": "Lone Ascending",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 8
+  },
+  {
+    "name": "anime batch tilde",
+    "input": "[Jubal] Rodeo Samba 01 ~ 26 [BD 1080p][HEVC x265 10bit]",
+    "title": "Rodeo Samba",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "absoluteEpisode": 1
+  },
+  {
+    "name": "anime batch dash range",
+    "input": "[Anime Hour] Assault on Giants - 01-25 [BD][1080p][HEVC 10bit x265]",
+    "title": "Assault on Giants",
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "group": "Anime Hour",
+    "absoluteEpisode": 1
+  },
+  {
+    "name": "anime episode word",
+    "input": "Spy x Kinfolk Episode 7 1080p WEB",
+    "title": "Spy x Kinfolk",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 7
+  },
+  {
+    "name": "anime ep short",
+    "input": "One Kick Man Ep 12 720p",
+    "title": "One Kick Man",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "absoluteEpisode": 12
+  },
+  {
+    "name": "anime e without season",
+    "input": "Bloom.E366.1080p.WEB.x264-GRP",
+    "title": "Bloom",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 366
+  },
+  {
+    "name": "anime legacy four digit absolute",
+    "input": "Detective.Kenzo.1123.1080p.WEB.x264-GRP",
+    "title": "Detective Kenzo",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 1123
+  },
+  {
+    "name": "anime bracket resolution",
+    "input": "[Commodore] Hoshi no Ko - 03 [1080p]",
+    "title": "Hoshi no Ko",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 3
+  },
+  {
+    "name": "anime absolute after show year",
+    "input": "[SubsPlaza] Ran Ta Ran (2024) - 03 (1080p)",
+    "title": "Ran Ta Ran",
+    "year": 2024,
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "absoluteEpisode": 3
+  },
+  {
+    "name": "anime english dub",
+    "input": "[Yamuii] Iron Pitch - S02E05 [English Dub] [CR WEB-DL 1080p]",
+    "title": "Iron Pitch",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 5,
+    "source": "WEB-DL",
+    "languages": [
+      "English"
+    ]
+  },
+  {
+    "name": "stripped episode",
+    "input": "The Puffin S01E08 1080p WEB H264-SuccessfulFish",
+    "title": "The Puffin",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 1,
+    "episode": 8,
+    "codec": "x264",
+    "group": "SuccessfulFish"
+  },
+  {
+    "name": "stripped episode ddp",
+    "input": "Andar S02E03 2160p DSNP WEB-DL DDP5 1 Atmos DV HDR H 265-FLUXX",
+    "title": "Andar",
+    "mediaKind": "episode",
+    "resolution": "2160p",
+    "season": 2,
+    "episode": 3,
+    "codec": "x265",
+    "group": "FLUXX"
+  },
+  {
+    "name": "site bracket prefix episode",
+    "input": "[ www.Pace.cd ] - The.Fox.S03E01.1080p.WEB.h264-ETHOL",
+    "title": "The Fox",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 3,
+    "episode": 1,
+    "group": "ETHOL"
+  },
+  {
+    "name": "site www prefix episode",
+    "input": "www.Example.com   -    Quick.Donkeys.S04E02.1080p.WEB.H264-SuccessfulFish",
+    "title": "Quick Donkeys",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 4,
+    "episode": 2,
+    "group": "SuccessfulFish"
+  },
+  {
+    "name": "indian web series pack",
+    "input": "Panchayati (2024) S03 Hindi 1080p AMZN WEB-DL DDP5.1 x264 ESub",
+    "title": "Panchayati",
+    "year": 2024,
+    "mediaKind": "season_pack",
+    "resolution": "1080p",
+    "season": 3,
+    "languages": [
+      "Hindi"
+    ]
+  },
+  {
+    "name": "indian episode language list",
+    "input": "Mirzapura S03E01 [Hindi + English] 720p WEB-DL x264",
+    "title": "Mirzapura",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 3,
+    "episode": 1,
+    "languages": [
+      "Hindi",
+      "English"
+    ]
+  },
+  {
+    "name": "underscore separators",
+    "input": "Show_Name_S01E05_720p_HDTV_x264-GRP",
+    "title": "Show Name",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 1,
+    "episode": 5,
+    "source": "HDTV"
+  },
+  {
+    "name": "quality from season folder",
+    "input": "Attrition.S02.1080p.WEB-DL/Attrition.S02E04.mkv",
+    "title": "Attrition",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 4,
+    "source": "WEB-DL"
+  },
+  {
+    "name": "episode title in name",
+    "input": "Attrition.S02E04.Woes.Hollow.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUXX",
+    "title": "Attrition",
+    "mediaKind": "episode",
+    "resolution": "1080p",
+    "season": 2,
+    "episode": 4
+  },
+  {
+    "name": "legacy dotted episode",
+    "input": "Show.Name.2.11.720p.HDTV.x264-GRP",
+    "title": "Show Name",
+    "mediaKind": "episode",
+    "resolution": "720p",
+    "season": 2,
+    "episode": 11
+  }
+]
