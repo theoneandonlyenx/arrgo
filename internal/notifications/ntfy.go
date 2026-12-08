@@ -54,12 +54,13 @@ func (p *NtfyProvider) Send(ctx context.Context, n *Notification, ev Event) erro
 		return fmt.Errorf("Ntfy priority must be between 1 and 5")
 	}
 	header := http.Header{}
-	if token := strings.TrimSpace(cfg.Token); token != "" {
+	token := strings.TrimSpace(cfg.Token)
+	if token != "" {
 		header.Set("Authorization", "Bearer "+token)
 	}
 	msg := ntfyMessage{Topic: topic, Title: ev.Subject, Message: ev.Message, Priority: priority, Tags: []string{ntfyTag(ev)}}
 	if err := sendJSON(ctx, http.MethodPost, server, msg, header); err != nil {
-		return fmt.Errorf("send ntfy message: %w", err)
+		return fmt.Errorf("send ntfy message: %w", scrubSecrets(err, token))
 	}
 	return nil
 }

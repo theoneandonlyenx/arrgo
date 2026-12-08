@@ -563,6 +563,7 @@ func readScopeDenied(path string) bool {
 		"/api/admin/backups",
 		"/api/admin/settings/api-key",
 		"/api/admin/settings/api-keys",
+		"/api/admin/system/logs",
 		"/api/admin/ws",
 	} {
 		if path == prefix || strings.HasPrefix(path, prefix+"/") {

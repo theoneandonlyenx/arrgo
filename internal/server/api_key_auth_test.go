@@ -13,6 +13,7 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/auth"
 	"github.com/theoneandonlyenx/arrgo/internal/config"
 	"github.com/theoneandonlyenx/arrgo/internal/database"
+	"github.com/theoneandonlyenx/arrgo/internal/logger"
 	"github.com/theoneandonlyenx/arrgo/internal/settings"
 )
 
@@ -91,6 +92,7 @@ func TestReadScopeDeniedSensitiveAdminRoutes(t *testing.T) {
 	for _, path := range []string{
 		"/api/admin/backups/example.db/download",
 		"/api/admin/settings/api-keys",
+		"/api/admin/system/logs",
 	} {
 		if code := status(path, readKey); code != http.StatusForbidden {
 			t.Fatalf("%s with read key: status = %d, want 403", path, code)
@@ -98,6 +100,26 @@ func TestReadScopeDeniedSensitiveAdminRoutes(t *testing.T) {
 		if code := status(path, adminKey); code == http.StatusUnauthorized || code == http.StatusForbidden {
 			t.Fatalf("%s with admin key: status = %d, want allowed", path, code)
 		}
+	}
+
+	// The logs route needs a real logger; the shared test server has none.
+	db, err := database.New(config.DatabaseConfig{Path: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	loggerSvc := logger.NewService(db.DB)
+	logSrv := New(&config.Config{}, db, nil, nil, nil, nil, nil, settings.NewService(db.DB), nil, nil, nil, loggerSvc, nil, nil)
+	logKey, _, err := logSrv.apiKeys.Create(ctx, "log-admin", []apikeys.Scope{apikeys.ScopeAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/system/logs", nil)
+	req.Header.Set("X-Api-Key", logKey)
+	rec := httptest.NewRecorder()
+	logSrv.router.ServeHTTP(rec, req)
+	if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden {
+		t.Fatalf("logs with admin key: status = %d, want allowed", rec.Code)
 	}
 }
 
