@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v1.2.3 to publish: Linux binaries (amd64, arm64) on a GitHub
-# Release with generated notes, and a multi-arch image on GHCR. Tags with a
+# Release (notes from .github/release-notes/<tag>.md if present, else generated), and a multi-arch image on GHCR. Tags with a
 # hyphen (v1.2.3-rc.1) are published as pre-releases and don't move `latest`.
 # Run it by hand to build everything without publishing.
 on:
@@ -18,10 +18,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # CI's verify job already covers the tagged commit, so this only builds.
   build:
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,48 +32,43 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
-
-      - id: version
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME}"; else v="dev-${GITHUB_SHA::7}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      - name: Verify
-        run: make verify
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('frontend/bun.lock*') }}
 
       - name: Cross compiler for arm64
+        if: matrix.arch == 'arm64'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
-      - name: Build release archives
+      - name: Build release archive
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then VERSION="${GITHUB_REF_NAME}"; else VERSION="dev-${GITHUB_SHA::7}"; fi
+          make build-frontend
           mkdir -p dist
-          for arch in amd64 arm64; do
-            cc=gcc; [ "$arch" = arm64 ] && cc=aarch64-linux-gnu-gcc
-            name="arrgo-${VERSION}-linux-${arch}"
-            out="dist/${name}"
-            mkdir -p "$out/internal/web"
-            # Static build: go-sqlite3 needs cgo, and static linking keeps the
-            # binary independent of the host's glibc version.
-            CGO_ENABLED=1 GOOS=linux GOARCH="$arch" CC="$cc" go build -trimpath \
-              -tags 'netgo osusergo sqlite_omit_load_extension' \
-              -ldflags '-s -w -linkmode external -extldflags "-static"' \
-              -o "$out/arrgo" ./cmd/arrgo
-            cp -r internal/web/static "$out/internal/web/static"
-            cp config.example.yaml LICENSE README.md "$out/"
-            tar -C dist -czf "dist/${name}.tar.gz" "$name"
-          done
-          cd dist && sha256sum ./*.tar.gz > SHA256SUMS
-          file ./*/arrgo
+          cc=gcc; [ "$ARCH" = arm64 ] && cc=aarch64-linux-gnu-gcc
+          name="arrgo-${VERSION}-linux-${ARCH}"
+          out="dist/${name}"
+          mkdir -p "$out/internal/web"
+          # Static build: go-sqlite3 needs cgo, and static linking keeps the
+          # binary independent of the host's glibc version.
+          CGO_ENABLED=1 GOOS=linux GOARCH="$ARCH" CC="$cc" go build -trimpath \
+            -tags 'netgo osusergo sqlite_omit_load_extension' \
+            -ldflags '-s -w -linkmode external -extldflags "-static"' \
+            -o "$out/arrgo" ./cmd/arrgo
+          cp -r internal/web/static "$out/internal/web/static"
+          cp config.example.yaml LICENSE README.md "$out/"
+          tar -C dist -czf "dist/${name}.tar.gz" "$name"
+          file "$out/arrgo"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: release
+          name: release-${{ matrix.arch }}
           path: |
             dist/*.tar.gz
-            dist/SHA256SUMS
             dist/*/
           retention-days: 7
 
@@ -82,15 +79,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
       - name: Stage binaries per platform
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
           for arch in amd64 arm64; do
             mkdir -p "image/linux/${arch}"
-            cp -r "dist/arrgo-${VERSION}-linux-${arch}/." "image/linux/${arch}/"
+            cp -r dist/arrgo-*-linux-${arch}/. "image/linux/${arch}/"
             chmod +x "image/linux/${arch}/arrgo"
           done
           cp deploy/arrgo-entrypoint.sh image/
@@ -119,15 +115,19 @@ jobs:
           push: ${{ github.ref_type == 'tag' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   publish:
-    needs: [build, image]
+    needs: image
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
       - name: Create the GitHub Release
         env:
@@ -135,5 +135,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           pre=""; case "$TAG" in *-*) pre="--prerelease";; esac
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ArrGo $TAG" --generate-notes $pre \
+          notes="--generate-notes"
+          [ -f ".github/release-notes/$TAG.md" ] && notes="--notes-file .github/release-notes/$TAG.md"
+          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ArrGo $TAG" $notes $pre \
             dist/*.tar.gz dist/SHA256SUMS
