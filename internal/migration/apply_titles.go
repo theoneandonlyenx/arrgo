@@ -408,7 +408,16 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 		seriesType = string(shows.SeriesTypeStandard)
 	}
 	mode := showMonitoringMode(rec)
-	res, err := s.db.ExecContext(ctx,
+
+	// Show, seasons and episodes must land together. A failure part-way leaves
+	// no rows for undo to miss.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("insert show %q: begin transaction: %w", rec.Title, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO shows
 		 (tmdb_id, tvdb_id, imdb_id, title, year, overview, poster_path, backdrop_path, status, network,
 		  monitored, quality_profile_id, root_folder_path,
@@ -419,7 +428,10 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 	if err != nil {
 		return 0, fmt.Errorf("insert show %q: %w", rec.Title, err)
 	}
-	showID, _ := res.LastInsertId()
+	showID, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("insert show %q: last insert id: %w", rec.Title, err)
+	}
 
 	seasonMonitored := map[int]bool{}
 	seasonSeen := map[int]bool{}
@@ -434,12 +446,12 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 		}
 	}
 	for seasonNumber, monitored := range seasonMonitored {
-		if _, err := s.db.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO seasons (show_id, season_number, aired_episode_count, monitored)
 			 VALUES (?, ?, 0, ?)
 			 ON CONFLICT (show_id, season_number) DO UPDATE SET monitored = excluded.monitored`,
 			showID, seasonNumber, monitored); err != nil {
-			return showID, fmt.Errorf("insert season %d for %q: %w", seasonNumber, rec.Title, err)
+			return 0, fmt.Errorf("insert season %d for %q: %w", seasonNumber, rec.Title, err)
 		}
 	}
 	for _, ep := range rec.Episodes {
@@ -447,7 +459,7 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 		if ep.AbsoluteEpisodeNumber > 0 {
 			absolute = ep.AbsoluteEpisodeNumber
 		}
-		if _, err := s.db.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO episodes
 			 (show_id, season_id, season_number, episode_number, absolute_number, title, air_date,
 			  is_special, monitored, runtime_minutes)
@@ -457,8 +469,11 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 			  air_date = excluded.air_date, monitored = excluded.monitored`,
 			showID, showID, ep.SeasonNumber, ep.SeasonNumber, ep.EpisodeNumber, absolute,
 			ep.Title, ep.AirDate, ep.Monitored); err != nil {
-			return showID, fmt.Errorf("insert episode S%02dE%02d for %q: %w", ep.SeasonNumber, ep.EpisodeNumber, rec.Title, err)
+			return 0, fmt.Errorf("insert episode S%02dE%02d for %q: %w", ep.SeasonNumber, ep.EpisodeNumber, rec.Title, err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("insert show %q: commit: %w", rec.Title, err)
 	}
 	return showID, nil
 }
@@ -547,11 +562,18 @@ func (s *Service) insertBlocklist(ctx context.Context, batchID, intentID int64, 
 	if err != nil {
 		return fmt.Errorf("insert blocklist %s: %w", hash, err)
 	}
-	id, _ := res.LastInsertId()
-	if id > 0 {
-		return s.recordBatchRow(ctx, batchID, EntityBlocklist, strconv.FormatInt(id, 10), BatchRowActionCreated, "")
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("insert blocklist %s: rows affected: %w", hash, err)
 	}
-	return nil
+	if inserted != 1 {
+		return nil
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("insert blocklist %s: last insert id: %w", hash, err)
+	}
+	return s.recordBatchRow(ctx, batchID, EntityBlocklist, strconv.FormatInt(id, 10), BatchRowActionCreated, "")
 }
 
 func (s *Service) attachMovieSubtitleAssignment(ctx context.Context, batch *Batch, rec MovieRecord, profileName string, movieID int64) error {
@@ -598,11 +620,18 @@ func (s *Service) assignSubtitle(ctx context.Context, batchID int64, ownerKind s
 	if err != nil {
 		return fmt.Errorf("assign subtitle profile %q: %w", profileName, err)
 	}
-	id, _ := res.LastInsertId()
-	if id > 0 {
-		return s.recordBatchRow(ctx, batchID, EntitySubtitleAssignment, strconv.FormatInt(id, 10), BatchRowActionCreated, "")
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("assign subtitle profile %q: rows affected: %w", profileName, err)
 	}
-	return nil
+	if inserted != 1 {
+		return nil
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("assign subtitle profile %q: last insert id: %w", profileName, err)
+	}
+	return s.recordBatchRow(ctx, batchID, EntitySubtitleAssignment, strconv.FormatInt(id, 10), BatchRowActionCreated, "")
 }
 
 func (s *Service) ensureIntent(ctx context.Context, mediaType, externalKey, title string, year int, monitored bool, profileID int, rootPath string) (int64, error) {

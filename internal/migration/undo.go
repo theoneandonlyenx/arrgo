@@ -78,8 +78,11 @@ func (s *Service) undoRow(ctx context.Context, tx *sql.Tx, report *UndoReport, r
 		}
 	}
 
-	if row.EntityKind == EntityQualityProfile || row.EntityKind == EntityRootFolder ||
-		row.EntityKind == EntityCustomFormat || row.EntityKind == EntitySubtitleProfile {
+	// Restoring an updated row never deletes a referenced entity, so only a
+	// created row needs the in-use guard.
+	if row.Action == BatchRowActionCreated &&
+		(row.EntityKind == EntityQualityProfile || row.EntityKind == EntityRootFolder ||
+			row.EntityKind == EntityCustomFormat || row.EntityKind == EntitySubtitleProfile) {
 		inUse, err := IsEntityInUseTx(ctx, tx, row.EntityKind, row.EntityID)
 		if err != nil {
 			return err
@@ -144,20 +147,24 @@ func (s *Service) restorePreviousState(ctx context.Context, tx *sql.Tx, report *
 			Host       string `json:"host"`
 			Username   string `json:"username"`
 			Enabled    bool   `json:"enabled"`
-			HadAPIKey  bool   `json:"hadApiKey,omitempty"`
 		}
 		if stringsTrimmed(row.PreviousState) != "" {
 			if err := json.Unmarshal([]byte(row.PreviousState), &previous); err != nil {
 				return fmt.Errorf("undo download client: decode previous state: %w", err)
 			}
 		}
-		// The previous credential was never stored in undo metadata, so a client
-		// that had one stays paused until the operator re-enters it.
+		// Overwrite keeps the stored credential, so the prior client can be
+		// re-enabled. Without a credential the client stays paused.
+		var storedAPIKey string
+		if err := tx.QueryRowContext(ctx,
+			`SELECT api_key FROM qbittorrent_connection WHERE id = 1`).Scan(&storedAPIKey); err != nil {
+			return fmt.Errorf("undo download client: read stored credential: %w", err)
+		}
 		enabled := previous.Enabled
-		if previous.HadAPIKey {
+		if stringsTrimmed(storedAPIKey) == "" {
 			enabled = false
 			report.Warnings = append(report.Warnings,
-				"The previous download client had a credential that undo metadata never stores; it was restored paused. Re-enter its API key or password and enable it again.")
+				"The previous download client had no stored credential; it was restored paused. Re-enter its API key or password and enable it again.")
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE qbittorrent_connection SET client_type = ?, host = ?, username = ?, enabled = ?,
@@ -165,6 +172,30 @@ func (s *Service) restorePreviousState(ctx context.Context, tx *sql.Tx, report *
 			previous.ClientType, previous.Host, previous.Username, enabled,
 			s.now().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("undo download client: restore: %w", err)
+		}
+		return nil
+	case EntitySubtitleProfile:
+		var previous struct {
+			IsDefault bool `json:"isDefault"`
+		}
+		if stringsTrimmed(row.PreviousState) == "" {
+			return nil
+		}
+		if err := json.Unmarshal([]byte(row.PreviousState), &previous); err != nil {
+			return fmt.Errorf("undo subtitle profile: decode previous state: %w", err)
+		}
+		if previous.IsDefault {
+			// Only one profile may be the default.
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE subtitle_profiles SET is_default = 0 WHERE is_default = 1 AND id <> ?`,
+				row.EntityID); err != nil {
+				return fmt.Errorf("undo subtitle profile: clear newer default: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE subtitle_profiles SET is_default = ? WHERE id = ?`,
+			previous.IsDefault, row.EntityID); err != nil {
+			return fmt.Errorf("undo subtitle profile: restore default: %w", err)
 		}
 		return nil
 	default:

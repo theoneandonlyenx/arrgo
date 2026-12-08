@@ -954,11 +954,11 @@ func (s *Service) applyConfigTx(ctx context.Context, tx *sql.Tx, batchID int64, 
 		break
 	default:
 		var previous string
-		var existingType, existingHost, existingUsername, existingAPIKey string
+		var existingType, existingHost, existingUsername string
 		var existingEnabled bool
 		err := tx.QueryRowContext(ctx,
-			`SELECT client_type, host, username, api_key, enabled FROM qbittorrent_connection WHERE id = 1`,
-		).Scan(&existingType, &existingHost, &existingUsername, &existingAPIKey, &existingEnabled)
+			`SELECT client_type, host, username, enabled FROM qbittorrent_connection WHERE id = 1`,
+		).Scan(&existingType, &existingHost, &existingUsername, &existingEnabled)
 		switch {
 		case err == nil:
 			prev := struct {
@@ -966,12 +966,14 @@ func (s *Service) applyConfigTx(ctx context.Context, tx *sql.Tx, batchID int64, 
 				Host       string `json:"host"`
 				Username   string `json:"username"`
 				Enabled    bool   `json:"enabled"`
-				HadAPIKey  bool   `json:"hadApiKey,omitempty"`
-			}{existingType, existingHost, existingUsername, existingEnabled, existingAPIKey != ""}
+			}{existingType, existingHost, existingUsername, existingEnabled}
 			encoded, _ := json.Marshal(prev)
 			previous = string(encoded)
+			// Keep the stored credential: the operator's key must survive both the
+			// overwrite and a later undo. Pause instead, because the migrated host
+			// may not match the credential.
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE qbittorrent_connection SET client_type = ?, host = ?, username = ?, api_key = '',
+				`UPDATE qbittorrent_connection SET client_type = ?, host = ?, username = ?,
 				 enabled = 0, revision = revision + 1, updated_at = ? WHERE id = 1`,
 				client.ClientType, client.Host, client.Username, now.Format(time.RFC3339Nano)); err != nil {
 				return summary, fmt.Errorf("update download client: %w", err)
@@ -1061,39 +1063,116 @@ func (s *Service) applyConfigTx(ctx context.Context, tx *sql.Tx, batchID int64, 
 	bump("notifications", 0, 0, 0, len(plan.skippedNotifs))
 
 	// Subtitle profiles.
+	type plannedSubtitleProfile struct {
+		id      int64
+		created bool
+	}
+	subtitleProfiles := make([]plannedSubtitleProfile, 0, len(plan.subtitleProfiles))
+	createdSubtitleIDs := map[int64]bool{}
+	var defaultProfileID int64
 	for _, rec := range plan.subtitleProfiles {
 		name := strings.TrimSpace(rec.Name)
 		var id int64
 		err := tx.QueryRowContext(ctx, `SELECT id FROM subtitle_profiles WHERE name = ?`, name).Scan(&id)
 		switch {
 		case err == nil:
-			bump("subtitle_profiles", 0, 0, 1, 0)
+			// Existing rows are only updated when the final default changes.
 		case errors.Is(err, sql.ErrNoRows):
+			// Insert with no default: the partial unique index allows one default,
+			// and the final default is chosen after every profile exists.
 			res, execErr := tx.ExecContext(ctx,
 				`INSERT INTO subtitle_profiles
 				 (name, enabled, languages, kinds, hearing_impaired, original_audio_aware, allow_fallback,
 				  cutoff_language, embedded_policy, monitored, revision, created_at, updated_at, is_default)
-				 VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`,
+				 VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0)`,
 				name, mustJSON(rec.Languages), mustJSON(rec.Kinds), rec.HearingImpaired,
 				rec.OriginalAudioAware, rec.AllowFallback, rec.CutoffLanguage, string(rec.EmbeddedPolicy),
-				now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), rec.IsDefault)
+				now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
 			if execErr != nil {
 				return summary, fmt.Errorf("insert subtitle profile %q: %w", name, execErr)
 			}
-			id, _ = res.LastInsertId()
-			if err := recordRow(EntitySubtitleProfile, strconv.FormatInt(id, 10), BatchRowActionCreated, ""); err != nil {
-				return summary, err
+			id, err = res.LastInsertId()
+			if err != nil {
+				return summary, fmt.Errorf("insert subtitle profile %q: last insert id: %w", name, err)
 			}
-			bump("subtitle_profiles", 1, 0, 0, 0)
+			createdSubtitleIDs[id] = true
 		default:
 			return summary, fmt.Errorf("look up subtitle profile %q: %w", name, err)
 		}
+		subtitleProfiles = append(subtitleProfiles, plannedSubtitleProfile{id: id, created: createdSubtitleIDs[id]})
 		if rec.IsDefault {
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE subtitle_profiles SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END`, id); err != nil {
-				return summary, fmt.Errorf("set default subtitle profile %q: %w", name, err)
+			defaultProfileID = id
+		}
+	}
+
+	if defaultProfileID > 0 {
+		previousDefaults := map[int64]bool{}
+		rows, err := tx.QueryContext(ctx, `SELECT id, is_default FROM subtitle_profiles`)
+		if err != nil {
+			return summary, fmt.Errorf("read subtitle profile defaults: %w", err)
+		}
+		for rows.Next() {
+			var id int64
+			var isDefault bool
+			if err := rows.Scan(&id, &isDefault); err != nil {
+				rows.Close()
+				return summary, fmt.Errorf("scan subtitle profile default: %w", err)
+			}
+			previousDefaults[id] = isDefault
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return summary, fmt.Errorf("iterate subtitle profile defaults: %w", err)
+		}
+		rows.Close()
+
+		oldDefaults := []int64{}
+		for id, isDefault := range previousDefaults {
+			if isDefault && id != defaultProfileID {
+				oldDefaults = append(oldDefaults, id)
 			}
 		}
+		targetChanged := !previousDefaults[defaultProfileID]
+		if len(oldDefaults) > 0 || targetChanged {
+			// Clear the old default first; the partial unique index rejects a
+			// second default row.
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE subtitle_profiles SET is_default = 0 WHERE is_default = 1 AND id <> ?`,
+				defaultProfileID); err != nil {
+				return summary, fmt.Errorf("clear previous subtitle default: %w", err)
+			}
+			if targetChanged {
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE subtitle_profiles SET is_default = 1 WHERE id = ?`,
+					defaultProfileID); err != nil {
+					return summary, fmt.Errorf("set default subtitle profile: %w", err)
+				}
+			}
+			// Undo reads batch rows newest-first, so record the old defaults
+			// before the new default: the new default is cleared before an old
+			// one is restored.
+			for _, id := range oldDefaults {
+				if err := recordRow(EntitySubtitleProfile, strconv.FormatInt(id, 10), BatchRowActionUpdated, `{"isDefault":true}`); err != nil {
+					return summary, err
+				}
+			}
+			if targetChanged && !createdSubtitleIDs[defaultProfileID] {
+				if err := recordRow(EntitySubtitleProfile, strconv.FormatInt(defaultProfileID, 10), BatchRowActionUpdated, `{"isDefault":false}`); err != nil {
+					return summary, err
+				}
+			}
+		}
+	}
+
+	for _, planned := range subtitleProfiles {
+		if planned.created {
+			if err := recordRow(EntitySubtitleProfile, strconv.FormatInt(planned.id, 10), BatchRowActionCreated, ""); err != nil {
+				return summary, err
+			}
+			bump("subtitle_profiles", 1, 0, 0, 0)
+			continue
+		}
+		bump("subtitle_profiles", 0, 0, 1, 0)
 	}
 
 	// Durable Phase 2B title items.

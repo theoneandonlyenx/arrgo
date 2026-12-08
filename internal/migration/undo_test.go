@@ -249,16 +249,22 @@ func TestUndoRestoresUpdatedNamingAndDownloadClient(t *testing.T) {
 	if err := env.db.DB.QueryRow(`SELECT host, username, enabled FROM qbittorrent_connection WHERE id = 1`).Scan(&restoredHost, &restoredUser, &restoredEnabled); err != nil {
 		t.Fatal(err)
 	}
-	if restoredHost != "old-qbit.lan:8080" || restoredUser != "olduser" || !restoredEnabled {
-		t.Fatalf("download client was not restored: %s %s %v", restoredHost, restoredUser, restoredEnabled)
+	if restoredHost != "old-qbit.lan:8080" || restoredUser != "olduser" {
+		t.Fatalf("download client was not restored: %s %s", restoredHost, restoredUser)
+	}
+	if restoredEnabled {
+		t.Fatal("undo re-enabled a download client with no stored credential")
+	}
+	if len(report.Warnings) == 0 || !strings.Contains(strings.ToLower(strings.Join(report.Warnings, " ")), "re-enter") {
+		t.Fatalf("undo report does not explain credential re-entry: %+v", report.Warnings)
 	}
 }
 
-func TestUndoRestoresCredentialedDownloadClientPaused(t *testing.T) {
+func TestUndoRestoresOverwrittenDownloadClientCredential(t *testing.T) {
 	ctx := context.Background()
 	env := newMigrationTestEnv(t)
 	const existingSecret = "EXISTING_SECRET"
-	if _, err := env.db.DB.Exec(`INSERT INTO qbittorrent_connection (id, client_type, host, username, api_key, enabled, revision, updated_at) VALUES (1, 'qbittorrent', 'old-qbit.lan:8080', 'olduser', ?, 1, 1, ?)`, existingSecret, env.clock.Now().Format(time.RFC3339Nano)); err != nil {
+	if _, err := env.db.DB.Exec(`INSERT INTO qbittorrent_connection (id, client_type, host, username, api_key, enabled, revision, updated_at) VALUES (1, 'transmission', 'old-client.lan:9091', 'olduser', ?, 1, 1, ?)`, existingSecret, env.clock.Now().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -279,15 +285,24 @@ func TestUndoRestoresCredentialedDownloadClientPaused(t *testing.T) {
 		t.Fatalf("batch state = %q, want completed", batch.State)
 	}
 
+	var appliedAPIKey string
+	var appliedEnabled bool
+	if err := env.db.DB.QueryRow(`SELECT api_key, enabled FROM qbittorrent_connection WHERE id = 1`).Scan(&appliedAPIKey, &appliedEnabled); err != nil {
+		t.Fatal(err)
+	}
+	if appliedAPIKey != existingSecret {
+		t.Fatalf("overwrite destroyed the stored credential: got %q", appliedAPIKey)
+	}
+	if appliedEnabled {
+		t.Fatal("overwritten client must stay paused")
+	}
+
 	var previousState string
 	if err := env.db.DB.QueryRow(`SELECT previous_state FROM migration_batch_rows WHERE entity_kind = 'download_client' AND action = 'updated'`).Scan(&previousState); err != nil {
 		t.Fatal(err)
 	}
 	if err := AssertNoSecrets(previousState, existingSecret); err != nil {
 		t.Fatalf("previous_state leaked the prior credential: %v", err)
-	}
-	if !strings.Contains(previousState, `"hadApiKey":true`) {
-		t.Fatalf("previous_state did not record hadApiKey: %s", previousState)
 	}
 
 	report, err := env.svc.UndoBatch(ctx, batch.ID)
@@ -299,17 +314,11 @@ func TestUndoRestoresCredentialedDownloadClientPaused(t *testing.T) {
 	if err := env.db.DB.QueryRow(`SELECT client_type, host, username, api_key, enabled FROM qbittorrent_connection WHERE id = 1`).Scan(&clientType, &host, &username, &apiKey, &enabled); err != nil {
 		t.Fatal(err)
 	}
-	if clientType != "qbittorrent" || host != "old-qbit.lan:8080" || username != "olduser" {
-		t.Fatalf("download client not restored: type=%q host=%q user=%q", clientType, host, username)
+	if clientType != "transmission" || host != "old-client.lan:9091" || username != "olduser" || apiKey != existingSecret || !enabled {
+		t.Fatalf("download client not fully restored: type=%q host=%q user=%q key=%q enabled=%v", clientType, host, username, apiKey, enabled)
 	}
-	if enabled {
-		t.Fatal("undo re-enabled a download client whose credential was not stored")
-	}
-	if apiKey != "" {
-		t.Fatalf("undo restored an api_key it never stored: %q", apiKey)
-	}
-	if len(report.Warnings) == 0 || !strings.Contains(strings.ToLower(strings.Join(report.Warnings, " ")), "re-enter") {
-		t.Fatalf("undo report does not explain credential re-entry: %+v", report.Warnings)
+	if strings.Contains(strings.ToLower(strings.Join(report.Warnings, " ")), "re-enter") {
+		t.Fatalf("undo warned about a credential it preserved: %+v", report.Warnings)
 	}
 }
 
