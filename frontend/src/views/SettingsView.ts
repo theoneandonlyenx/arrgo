@@ -16,6 +16,7 @@ import './settings/Notifications';
 import './settings/Subtitles';
 import './settings/Media';
 import './settings/Backups';
+import './settings/Migration';
 
 interface SectionDef { id: string; label: string; lead: string }
 
@@ -27,6 +28,7 @@ export const SECTIONS: SectionDef[] = [
     { id: 'quality', label: 'Quality', lead: 'Which releases ArrGo accepts, and when it upgrades.' },
     { id: 'subtitles', label: 'Subtitles', lead: 'Languages, providers and what counts as found.' },
     { id: 'media', label: 'Media management', lead: 'File naming and the folders your library lives in.' },
+    { id: 'migration', label: 'Migration', lead: 'Bring your libraries, settings and history over from Radarr, Sonarr, Prowlarr, Bazarr or qBittorrent.' },
     { id: 'backups', label: 'Backups', lead: 'Back up and restore ArrGo.' },
     { id: 'account', label: 'Account', lead: 'Your sign-in and the ArrGo API key.' },
 ];
@@ -82,6 +84,7 @@ export class SettingsView extends LitElement {
             case 'quality': return html`<settings-quality data-section></settings-quality><settings-availability></settings-availability>`;
             case 'subtitles': return html`<settings-subtitles data-section></settings-subtitles>`;
             case 'media': return html`<settings-media data-section></settings-media>`;
+            case 'migration': return html`<settings-migration data-section .api=${API.migration}></settings-migration>`;
             case 'backups': return html`<settings-backups data-section></settings-backups>`;
             case 'account': return html`<settings-account data-section .username=${this.username}></settings-account>`;
             case 'notifications': return html`<settings-notifications data-section view="notifications"></settings-notifications>`;

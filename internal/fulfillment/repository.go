@@ -1531,11 +1531,12 @@ func (r *Repository) CountVerificationFailuresWithHash(intentID int64, infoHash 
 }
 
 // CreateReleaseBlacklist persists one intent-scoped failed hash rule.
+// OriginatingAttemptID == 0 stores SQL NULL for migrated rules without a local attempt.
 func (r *Repository) CreateReleaseBlacklist(rule *ReleaseBlacklist) error {
 	rule.CanonicalHash = canonicalOrLegacyHash(rule.CanonicalHash)
 	res, err := r.exec().Exec(`INSERT INTO fulfillment_release_blacklists
 		(intent_id, canonical_hash, originating_attempt_id, classification_reason, expires_at, actor, created_at)
-		VALUES (?,?,?,?,?,?,?)`, rule.IntentID, rule.CanonicalHash, rule.OriginatingAttemptID,
+		VALUES (?,?,?,?,?,?,?)`, rule.IntentID, rule.CanonicalHash, nullInt64(rule.OriginatingAttemptID),
 		rule.ClassificationReason, nullTimeString(rule.ExpiresAt), rule.Actor, fmtTime(rule.CreatedAt))
 	if err != nil {
 		if isDuplicate(err) {
@@ -1553,8 +1554,31 @@ func (r *Repository) CreateReleaseBlacklist(rule *ReleaseBlacklist) error {
 // GetReleaseBlacklistByOriginatingAttempt returns the rule created while
 // terminalizing an attempt.
 func (r *Repository) GetReleaseBlacklistByOriginatingAttempt(attemptID int64) (*ReleaseBlacklist, error) {
+	if attemptID <= 0 {
+		return nil, ErrNotFound
+	}
 	return scanReleaseBlacklist(r.exec().QueryRow(`SELECT id, intent_id, canonical_hash, originating_attempt_id, classification_reason, expires_at, actor, created_at
 		FROM fulfillment_release_blacklists WHERE originating_attempt_id=?`, attemptID))
+}
+
+// ListReleaseBlacklistsByIntent returns all blacklist rules for an intent,
+// including migrated entries whose originating_attempt_id is NULL.
+func (r *Repository) ListReleaseBlacklistsByIntent(intentID int64) ([]*ReleaseBlacklist, error) {
+	rows, err := r.exec().Query(`SELECT id, intent_id, canonical_hash, originating_attempt_id, classification_reason, expires_at, actor, created_at
+		FROM fulfillment_release_blacklists WHERE intent_id=? ORDER BY id`, intentID)
+	if err != nil {
+		return nil, fmt.Errorf("list release blacklists: %w", err)
+	}
+	defer rows.Close()
+	var rules []*ReleaseBlacklist
+	for rows.Next() {
+		rule, err := scanReleaseBlacklist(rows)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, rule)
+	}
+	return rules, rows.Err()
 }
 
 // CreateReplacementOutcome records the local decision before remote removal.
@@ -2911,14 +2935,18 @@ func canonicalOrLegacyHash(value string) string {
 
 func scanReleaseBlacklist(row rowScanner) (*ReleaseBlacklist, error) {
 	rule := &ReleaseBlacklist{}
+	var originatingAttemptID sql.NullInt64
 	var expiresAt sql.NullString
 	var createdAt string
-	if err := row.Scan(&rule.ID, &rule.IntentID, &rule.CanonicalHash, &rule.OriginatingAttemptID,
+	if err := row.Scan(&rule.ID, &rule.IntentID, &rule.CanonicalHash, &originatingAttemptID,
 		&rule.ClassificationReason, &expiresAt, &rule.Actor, &createdAt); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("scan release blacklist: %w", err)
+	}
+	if originatingAttemptID.Valid {
+		rule.OriginatingAttemptID = originatingAttemptID.Int64
 	}
 	if expiresAt.Valid {
 		var err error

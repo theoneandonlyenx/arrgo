@@ -134,3 +134,55 @@ func TestAdminNotificationUpdateBlankSecretRetainsStoredValue(t *testing.T) {
 		t.Fatalf("stored API key = %q, want replaced secret", cfg.APIKey)
 	}
 }
+
+func TestAdminNotificationEnabledDefaultAndToggle(t *testing.T) {
+	h, svc := newAdminWithNotifications(t)
+	router := chi.NewRouter()
+	h.RegisterRoutes(router)
+
+	// Omitting enabled on create defaults to true for backward compatibility.
+	createdDefault := createNotification(t, router, `{"name":"DefaultOn","implementation":"Discord","config":{"webhookUrl":"https://discord.example/1"},"onGrab":true}`)
+	var defaultView notificationView
+	if err := json.Unmarshal(createdDefault.Body.Bytes(), &defaultView); err != nil {
+		t.Fatalf("decode created default view: %v", err)
+	}
+	if !defaultView.Enabled || !defaultView.OnGrab {
+		t.Fatalf("default create view = %+v, want enabled=true onGrab=true", defaultView)
+	}
+
+	// Explicit enabled=false persists disabled while keeping event toggles.
+	createdOff := createNotification(t, router, `{"name":"MigratedOff","implementation":"Discord","config":{"webhookUrl":""},"enabled":false,"onGrab":true,"onImport":true}`)
+	var offView notificationView
+	if err := json.Unmarshal(createdOff.Body.Bytes(), &offView); err != nil {
+		t.Fatalf("decode created off view: %v", err)
+	}
+	if offView.Enabled || !offView.OnGrab || !offView.OnImport {
+		t.Fatalf("disabled create view = %+v, want enabled=false with event flags preserved", offView)
+	}
+
+	// Omitting enabled on update preserves the stored enabled flag (false).
+	updatedOmit := performIndexerRequest(t, router, http.MethodPut, "/notification/2", json.RawMessage(`{"name":"MigratedOffRenamed","implementation":"Discord","config":{"webhookUrl":"https://discord.example/2"},"onGrab":true,"onImport":true}`))
+	if updatedOmit.Code != http.StatusOK {
+		t.Fatalf("update omit status = %d, body = %s", updatedOmit.Code, updatedOmit.Body.String())
+	}
+	stored, err := svc.Get(2)
+	if err != nil || stored == nil {
+		t.Fatalf("get notification 2: %v", err)
+	}
+	if stored.Enabled || stored.Name != "MigratedOffRenamed" || !stored.OnGrab || !stored.OnImport {
+		t.Fatalf("stored after omit update = %+v, want enabled=false preserved", stored)
+	}
+
+	// Explicit enabled=true turns the channel on with its event toggles intact.
+	updatedOn := performIndexerRequest(t, router, http.MethodPut, "/notification/2", json.RawMessage(`{"name":"MigratedOffRenamed","implementation":"Discord","config":{"webhookUrl":""},"enabled":true,"onGrab":true,"onImport":true}`))
+	if updatedOn.Code != http.StatusOK {
+		t.Fatalf("update enable status = %d, body = %s", updatedOn.Code, updatedOn.Body.String())
+	}
+	var onView notificationView
+	if err := json.Unmarshal(updatedOn.Body.Bytes(), &onView); err != nil {
+		t.Fatalf("decode enabled view: %v", err)
+	}
+	if !onView.Enabled || !onView.OnGrab || !onView.OnImport {
+		t.Fatalf("enabled view = %+v, want enabled=true with event flags preserved", onView)
+	}
+}

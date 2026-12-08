@@ -14,7 +14,7 @@ import type { Notification, NotificationConfig, QbittorrentConnection, SeerrHeal
 import { Drafts, checkField, errorText, formStyles, hasErrors, isOffline, result, selectField, textField } from './notifications/form';
 import type { Errors } from './notifications/form';
 import {
-    CLIENTS, CLIENT_OPTIONS, CORE_EVENTS, MORE_EVENTS, channelSeed, channelTarget, clientOf, eventCount, hostOf, keepsSecret, newChannel, qbitPayload, qbitRow, qbitSeed, seerrPayload, seerrRow, seerrSeed, switchClient, validateChannel, validateQbit, validateSeerr, channelComplete, channelLabel, channelPayload, numberInput, visibleEvents,
+    CLIENTS, CLIENT_OPTIONS, CORE_EVENTS, MORE_EVENTS, channelSeed, channelTarget, clientOf, eventCount, hostOf, keepsSecret, newChannel, qbitPayload, qbitRow, qbitSeed, seerrPayload, seerrRow, seerrSeed, switchClient, validateChannel, validateQbit, validateSeerr, channelComplete, channelCue, channelLabel, channelPayload, numberInput, visibleEvents,
 } from './notifications/model';
 import type { ChannelType, ClientType, EventDef, QbitForm, Row, SeerrForm } from './notifications/model';
 import { CHANNELS, CHANNEL_GROUPS, fieldDefault, isSavedSecret, typesIn } from './notifications/channels';
@@ -384,10 +384,11 @@ export class SettingsNotifications extends LitElement {
             ${this.channels.map(n => {
                 const target = channelTarget(n);
                 const complete = channelComplete(n);
+                const cue = channelCue(n);
                 return html`<li class="item"><button type="button" class="open" @click=${() => this.openChannel(n)}>
                     <span class="dot ${complete ? '' : 'signal'}"></span>
                     <span class="main"><span class="t">${n.name}</span><span class="s">${channelLabel(n)}${target ? ` · ${target}` : ''}</span></span>
-                    <span class="meta ${complete ? '' : 'signal'}">${complete ? `${eventCount(n)} events` : 'Incomplete'}${this.draftMark(this.channelDrafts.dirty(String(n.id)))}</span></button></li>`;
+                    <span class="meta ${complete ? '' : 'signal'}">${complete ? `${eventCount(n)} events` : 'Incomplete'}${cue ? ` · ${cue}` : ''}${this.draftMark(this.channelDrafts.dirty(String(n.id)))}</span></button></li>`;
             })}
         </ul>`;
     }
@@ -477,6 +478,7 @@ export class SettingsNotifications extends LitElement {
         return html`
             ${f.id ? html`<p class="help">${def.label}. ${def.help}</p>` : this.renderPicker(f)}
             ${textField({ name: 'name', label: 'Name', value: f.name, error: errors.name, placeholder: def.label, onInput: v => this.patchChannel({ name: v }) })}
+            ${checkField({ name: 'enabled', label: 'Channel is on', checked: f.enabled, help: 'Turn off to pause messages without losing the events below.', onChange: v => this.patchChannel({ enabled: v }) })}
             ${def.fields.filter(d => !d.extra).map(d => this.configField(f, d, errors))}
             ${extra.length ? html`<details ?open=${extra.some(d => errors[d.key] || isSavedSecret(f, d) || f.config[d.key] !== fieldDefault(d))}><summary>More options</summary><div class="inner">
                 ${extra.map(d => this.configField(f, d, errors))}</div></details>` : nothing}

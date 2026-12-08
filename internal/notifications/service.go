@@ -53,7 +53,7 @@ func (s *Service) pushImport(payload *NotificationPayload) {
 
 func (s *Service) GetAll() ([]*Notification, error) {
 	query := `
-		SELECT id, name, implementation, config, tags, 
+		SELECT id, name, implementation, config, tags, enabled,
 		       on_grab, on_import, on_upgrade, on_rename, 
 		       on_movie_added, on_movie_delete, on_movie_file_delete, 
 		       on_movie_file_delete_upgrade, on_download_failure,
@@ -72,7 +72,7 @@ func (s *Service) GetAll() ([]*Notification, error) {
 		var n Notification
 		var configStr string
 		if err := rows.Scan(
-			&n.ID, &n.Name, &n.Implementation, &configStr, &n.Tags,
+			&n.ID, &n.Name, &n.Implementation, &configStr, &n.Tags, &n.Enabled,
 			&n.OnGrab, &n.OnImport, &n.OnUpgrade, &n.OnRename,
 			&n.OnMovieAdded, &n.OnMovieDelete, &n.OnMovieFileDelete,
 			&n.OnMovieFileDeleteUpgrade, &n.OnDownloadFailure,
@@ -90,7 +90,7 @@ func (s *Service) GetAll() ([]*Notification, error) {
 // Get returns nil, nil when no notification has the id.
 func (s *Service) Get(id int) (*Notification, error) {
 	query := `
-		SELECT id, name, implementation, config, tags, 
+		SELECT id, name, implementation, config, tags, enabled,
 		       on_grab, on_import, on_upgrade, on_rename, 
 		       on_movie_added, on_movie_delete, on_movie_file_delete, 
 		       on_movie_file_delete_upgrade, on_download_failure,
@@ -101,7 +101,7 @@ func (s *Service) Get(id int) (*Notification, error) {
 	var n Notification
 	var configStr string
 	err := s.db.QueryRow(query, id).Scan(
-		&n.ID, &n.Name, &n.Implementation, &configStr, &n.Tags,
+		&n.ID, &n.Name, &n.Implementation, &configStr, &n.Tags, &n.Enabled,
 		&n.OnGrab, &n.OnImport, &n.OnUpgrade, &n.OnRename,
 		&n.OnMovieAdded, &n.OnMovieDelete, &n.OnMovieFileDelete,
 		&n.OnMovieFileDeleteUpgrade, &n.OnDownloadFailure,
@@ -121,16 +121,16 @@ func (s *Service) Get(id int) (*Notification, error) {
 func (s *Service) Create(n *Notification) error {
 	query := `
 		INSERT INTO notifications (
-			name, implementation, config, tags, 
+			name, implementation, config, tags, enabled,
 			on_grab, on_import, on_upgrade, on_rename, 
 			on_movie_added, on_movie_delete, on_movie_file_delete, 
 			on_movie_file_delete_upgrade, on_download_failure,
 			on_manual_interaction_required, on_health_issue,
 			include_health_warnings, on_application_update
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	result, err := s.db.Exec(query,
-		n.Name, n.Implementation, string(n.Config), n.Tags,
+		n.Name, n.Implementation, string(n.Config), n.Tags, n.Enabled,
 		n.OnGrab, n.OnImport, n.OnUpgrade, n.OnRename,
 		n.OnMovieAdded, n.OnMovieDelete, n.OnMovieFileDelete,
 		n.OnMovieFileDeleteUpgrade, n.OnDownloadFailure,
@@ -154,7 +154,7 @@ func (s *Service) Update(n *Notification) error {
 	}
 	query := `
 		UPDATE notifications SET
-			name=?, implementation=?, config=?, tags=?, 
+			name=?, implementation=?, config=?, tags=?, enabled=?,
 			on_grab=?, on_import=?, on_upgrade=?, on_rename=?, 
 			on_movie_added=?, on_movie_delete=?, on_movie_file_delete=?, 
 			on_movie_file_delete_upgrade=?, on_download_failure=?,
@@ -163,7 +163,7 @@ func (s *Service) Update(n *Notification) error {
 		WHERE id=?
 	`
 	_, err := s.db.Exec(query,
-		n.Name, n.Implementation, string(n.Config), n.Tags,
+		n.Name, n.Implementation, string(n.Config), n.Tags, n.Enabled,
 		n.OnGrab, n.OnImport, n.OnUpgrade, n.OnRename,
 		n.OnMovieAdded, n.OnMovieDelete, n.OnMovieFileDelete,
 		n.OnMovieFileDeleteUpgrade, n.OnDownloadFailure,

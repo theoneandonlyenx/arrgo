@@ -119,7 +119,7 @@ func (s *Service) createLocked(ctx context.Context, configuration Configuration)
 	if err != nil {
 		return ConfigurationView{}, err
 	}
-	if !replaceSnapshotConfiguration(entries, configuration.ID, saved) && saved.Kind != KindNewznab {
+	if !replaceSnapshotConfiguration(entries, configuration.ID, saved) && !s.omittedFromSnapshot(saved) {
 		return ConfigurationView{}, errors.New("created indexer missing from runtime snapshot")
 	}
 	s.publish(entries)
@@ -175,7 +175,7 @@ func (s *Service) updateLocked(ctx context.Context, configuration, current Confi
 	if err != nil {
 		return ConfigurationView{}, err
 	}
-	if !replaceSnapshotConfiguration(entries, configuration.ID, saved) && saved.Kind != KindNewznab {
+	if !replaceSnapshotConfiguration(entries, configuration.ID, saved) && !s.omittedFromSnapshot(saved) {
 		return ConfigurationView{}, errors.New("updated indexer missing from runtime snapshot")
 	}
 	s.publish(entries)
@@ -237,6 +237,9 @@ func (s *Service) buildSnapshot(configurations []Configuration) ([]runtimeEntry,
 		}
 		adapter, err := s.registry.Build(configuration)
 		if err != nil || adapter == nil {
+			if s.isPausedMissingCredentials(configuration) {
+				continue
+			}
 			if err == nil {
 				err = errors.New("nil indexer adapter")
 			}
@@ -245,6 +248,48 @@ func (s *Service) buildSnapshot(configurations []Configuration) ([]runtimeEntry,
 		entries = append(entries, runtimeEntry{configuration: configuration, adapter: adapter, gate: newRateGate()})
 	}
 	return entries, Configuration{}, nil
+}
+
+func (s *Service) omittedFromSnapshot(configuration Configuration) bool {
+	return configuration.Kind == KindNewznab ||
+		(!configuration.Enabled && strings.TrimSpace(configuration.BaseURL) == "") ||
+		s.isPausedMissingCredentials(configuration)
+}
+
+// isPausedMissingCredentials reports whether a disabled configuration fails to
+// build solely because required credentials (API key and/or cookie) are blank.
+// Migrated indexers are saved paused without secrets and stay excluded from
+// live search snapshots until enabled with valid credentials.
+func (s *Service) isPausedMissingCredentials(configuration Configuration) bool {
+	if configuration.Enabled || s.registry == nil {
+		return false
+	}
+	if configuration.APIKey != "" && configuration.Cookie != "" {
+		return false
+	}
+	candidates := make([]Configuration, 0, 3)
+	if configuration.APIKey == "" {
+		c := configuration
+		c.APIKey = "placeholder"
+		candidates = append(candidates, c)
+	}
+	if configuration.Cookie == "" {
+		c := configuration
+		c.Cookie = "placeholder"
+		candidates = append(candidates, c)
+	}
+	if configuration.APIKey == "" && configuration.Cookie == "" {
+		c := configuration
+		c.APIKey = "placeholder"
+		c.Cookie = "placeholder"
+		candidates = append(candidates, c)
+	}
+	for _, candidate := range candidates {
+		if adapter, err := s.registry.Build(candidate); err == nil && adapter != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func replaceSnapshotConfiguration(entries []runtimeEntry, oldID int64, saved Configuration) bool {

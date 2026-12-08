@@ -80,6 +80,7 @@ type Server struct {
 	wanted              admin.WantedSource
 	seerr               admin.SeerrReconciliationSource
 	subtitles           *subtitles.Service
+	migration           admin.MigrationSource
 	rootFolders         *rootfolders.Service
 	namingStore         *naming.Store
 	backups             *backup.Service
@@ -186,6 +187,19 @@ func (s *Server) SetSubtitles(service *subtitles.Service) {
 		r.Use(s.sessionService.RequireAuth)
 		r.Use(s.DBLogger("SubtitleAPI"))
 		subtitlesapi.New(service).RegisterRoutes(r)
+	})
+}
+
+// SetMigration must be called before Start; it mounts the migration admin API.
+func (s *Server) SetMigration(source admin.MigrationSource) {
+	if source == nil {
+		return
+	}
+	s.migration = source
+	s.router.Route("/api/admin/migration", func(r chi.Router) {
+		r.Use(s.sessionService.RequireAuth)
+		r.Use(s.DBLogger("MigrationAPI"))
+		admin.NewMigrationHandler(source).RegisterRoutes(r)
 	})
 }
 

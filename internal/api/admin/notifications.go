@@ -43,22 +43,33 @@ func toNotificationView(n notifications.Notification) notificationView {
 	return view
 }
 
-// decodeNotification validates the channel at the API boundary.
-func decodeNotification(w http.ResponseWriter, r *http.Request) (*notifications.Notification, bool) {
-	var n notifications.Notification
-	if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
+type notificationRequest struct {
+	notifications.Notification
+	Enabled *bool `json:"enabled"`
+}
+
+// decodeNotification validates the channel at the API boundary and reports
+// whether enabled was explicitly supplied in the request body.
+func decodeNotification(w http.ResponseWriter, r *http.Request) (*notifications.Notification, bool, bool) {
+	var req notificationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return nil, false
+		return nil, false, false
+	}
+	n := req.Notification
+	enabledSet := req.Enabled != nil
+	if enabledSet {
+		n.Enabled = *req.Enabled
 	}
 	if _, err := notifications.GetProvider(n.Implementation); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return nil, false
+		return nil, false, false
 	}
 	if len(n.Config) == 0 || n.Config[0] != '{' {
 		http.Error(w, "config must be a JSON object", http.StatusBadRequest)
-		return nil, false
+		return nil, false, false
 	}
-	return &n, true
+	return &n, enabledSet, true
 }
 
 func (h *Handler) handleListNotifications(w http.ResponseWriter, r *http.Request) {
@@ -95,9 +106,12 @@ func (h *Handler) handleGetNotification(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) handleCreateNotification(w http.ResponseWriter, r *http.Request) {
-	n, ok := decodeNotification(w, r)
+	n, enabledSet, ok := decodeNotification(w, r)
 	if !ok {
 		return
+	}
+	if !enabledSet {
+		n.Enabled = true
 	}
 	if err := h.notificationService.Create(n); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -114,11 +128,23 @@ func (h *Handler) handleUpdateNotification(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	n, ok := decodeNotification(w, r)
+	n, enabledSet, ok := decodeNotification(w, r)
 	if !ok {
 		return
 	}
 	n.ID = id
+	if !enabledSet {
+		existing, err := h.notificationService.Get(id)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if existing != nil {
+			n.Enabled = existing.Enabled
+		} else {
+			n.Enabled = true
+		}
+	}
 
 	if err := h.notificationService.Update(n); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -145,9 +171,12 @@ func (h *Handler) handleDeleteNotification(w http.ResponseWriter, r *http.Reques
 // handleTestNotification sends a test with the form's values. A blank secret
 // on a saved channel means "use the stored one", as on save.
 func (h *Handler) handleTestNotification(w http.ResponseWriter, r *http.Request) {
-	n, ok := decodeNotification(w, r)
+	n, enabledSet, ok := decodeNotification(w, r)
 	if !ok {
 		return
+	}
+	if !enabledSet {
+		n.Enabled = true
 	}
 	if err := h.notificationService.Test(r.Context(), n); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
