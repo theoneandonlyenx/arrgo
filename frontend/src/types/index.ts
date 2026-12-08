@@ -823,6 +823,7 @@ export interface Notification {
     implementation: NotificationImplementation;
     config: NotificationConfig;
     savedSecrets?: string[];
+    enabled: boolean;
     tags: string;
     onGrab: boolean;
     onImport: boolean;
@@ -1010,3 +1011,5 @@ export interface RenameJob {
 export interface BackupEntry { name: string; kind: string; size: number; createdAt: string }
 export interface BackupSettings { intervalHours: number; retentionDays: number }
 export interface BackupList { backups: BackupEntry[]; settings: BackupSettings; directory: string }
+
+export * from './migration';

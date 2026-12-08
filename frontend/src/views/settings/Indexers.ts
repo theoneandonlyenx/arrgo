@@ -22,6 +22,13 @@ const KIND_LABELS: Record<string, string> = { ...INDEXER_KINDS, newznab: 'Newzna
 const isUsenet = (indexer: ManagedIndexer) => indexer.kind === 'newznab';
 const isProwlarr = (indexer: ManagedIndexer) => indexer.source === 'prowlarr';
 
+// Built-in scrapers need no credentials; Torznab (and future kinds) is paused
+// until a key or cookie is saved.
+const BUILT_IN_KINDS = new Set(['bitsearch', 'torrentdownload', 'eztv', 'nyaa']);
+
+export const indexerNeedsKey = (indexer: ManagedIndexer) =>
+    !indexer.enabled && !BUILT_IN_KINDS.has(indexer.kind) && !indexer.hasApiKey && !indexer.hasCookie;
+
 // The form keeps every field as the operator typed it; numbers and the
 // category list are only parsed when saving, so typing never fights the input.
 export interface IndexerDraft {
@@ -69,7 +76,7 @@ export function buildIndexerInput(draft: IndexerDraft): { input: ManagedIndexerI
 }
 
 export function indexerStatus(indexer: ManagedIndexer): { text: string; dot: 'ok' | 'signal' | 'mute' } {
-    if (!indexer.enabled) return { text: 'Disabled', dot: 'mute' };
+    if (!indexer.enabled) return { text: indexerNeedsKey(indexer) ? 'Disabled · Needs key' : 'Disabled', dot: 'mute' };
     if (isUsenet(indexer)) return { text: 'Not searched', dot: 'mute' };
     if (indexer.health === 'healthy') return { text: 'Healthy', dot: 'ok' };
     if (indexer.health === 'degraded') return { text: `Degraded: ${indexer.reason || 'unknown reason'}`, dot: 'signal' };

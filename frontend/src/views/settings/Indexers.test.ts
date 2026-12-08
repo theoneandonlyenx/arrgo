@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { API } from '../../services/api';
 import type { ManagedIndexer } from '../../types';
-import { buildIndexerInput, indexerStatus, type IndexerDraft } from './Indexers';
+import { buildIndexerInput, indexerNeedsKey, indexerStatus, type IndexerDraft } from './Indexers';
 import type { SettingsIndexers } from './Indexers';
 
 await import('./Indexers');
@@ -45,6 +45,30 @@ test('maps health to a dot and words, and disabled wins over health', () => {
     expect(indexerStatus(indexer({ health: 'degraded', reason: 'timeout' }))).toEqual({ text: 'Degraded: timeout', dot: 'signal' });
     expect(indexerStatus(indexer({ enabled: false, health: 'degraded' }))).toEqual({ text: 'Disabled', dot: 'mute' });
     expect(indexerStatus(indexer())).toEqual({ text: 'Not tested', dot: 'mute' });
+});
+
+test('a paused credentialed indexer without a saved key needs one', () => {
+    const torznab = indexer({ kind: 'torznab', enabled: false, hasApiKey: false, hasCookie: false });
+    expect(indexerNeedsKey(torznab)).toBe(true);
+    expect(indexerStatus(torznab)).toEqual({ text: 'Disabled · Needs key', dot: 'mute' });
+    expect(indexerNeedsKey(indexer({ kind: 'torznab', enabled: false, hasApiKey: true }))).toBe(false);
+    expect(indexerNeedsKey(indexer({ kind: 'torznab', enabled: false, hasCookie: true }))).toBe(false);
+    expect(indexerNeedsKey(indexer({ kind: 'torznab', enabled: true, hasApiKey: false }))).toBe(false);
+    expect(indexerNeedsKey(indexer({ kind: 'bitsearch', enabled: false, hasApiKey: false, hasCookie: false }))).toBe(false);
+});
+
+test('a paused Torznab row says Needs key while enabled and keyed rows do not', async () => {
+    const el = await mount([
+        indexer({ id: 1, kind: 'torznab', name: 'Private tracker', enabled: false, hasApiKey: false, hasCookie: false }),
+        indexer({ id: 2, kind: 'torznab', name: 'Ready tracker', enabled: true, hasApiKey: true }),
+        indexer({ id: 3, kind: 'bitsearch', name: 'Scraper', enabled: false, hasApiKey: false, hasCookie: false }),
+    ]);
+    expect(text(el)).toContain('Disabled · Needs key');
+    const rows = [...root(el).querySelectorAll('li.item')].map(li => li.textContent!.replace(/\s+/g, ' '));
+    expect(rows[0]).toContain('Needs key');
+    expect(rows[1]).not.toContain('Needs key');
+    expect(rows[2]).not.toContain('Needs key');
+    expect(rows[2]).toContain('Disabled');
 });
 
 test('lists indexers as rows with health, and normalises null categories', async () => {

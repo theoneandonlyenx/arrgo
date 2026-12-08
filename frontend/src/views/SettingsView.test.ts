@@ -37,7 +37,7 @@ test('lists every section as a real link and marks the current one', async () =>
 });
 
 test('hosts every section element, including the connections and subtitles elements', async () => {
-    const tags: Record<string, string> = { connections: 'SETTINGS-NOTIFICATIONS', notifications: 'SETTINGS-NOTIFICATIONS', indexers: 'SETTINGS-INDEXERS', lists: 'SETTINGS-LISTS', quality: 'SETTINGS-QUALITY', subtitles: 'SETTINGS-SUBTITLES', account: 'SETTINGS-ACCOUNT', media: 'SETTINGS-MEDIA', backups: 'SETTINGS-BACKUPS' };
+    const tags: Record<string, string> = { connections: 'SETTINGS-NOTIFICATIONS', notifications: 'SETTINGS-NOTIFICATIONS', indexers: 'SETTINGS-INDEXERS', lists: 'SETTINGS-LISTS', quality: 'SETTINGS-QUALITY', subtitles: 'SETTINGS-SUBTITLES', account: 'SETTINGS-ACCOUNT', media: 'SETTINGS-MEDIA', migration: 'SETTINGS-MIGRATION', backups: 'SETTINGS-BACKUPS' };
     for (const [id, tag] of Object.entries(tags)) {
         document.body.innerHTML = '';
         expect(body(await mount(id)).tagName).toBe(tag);
@@ -71,6 +71,14 @@ test('unknown sections show the index', async () => {
 test('passes the signed-in user to the account section', async () => {
     const el = await mount('account');
     expect((body(el) as unknown as { username: string }).username).toBe('alice');
+});
+
+test('the migration section mounts the migration view with the API client', async () => {
+    const el = await mount('migration');
+    const migration = body(el) as HTMLElement & { api?: unknown; updateComplete: Promise<unknown> };
+    expect(migration.tagName).toBe('SETTINGS-MIGRATION');
+    expect(migration.api).toBe(API.migration);
+    expect(sectionFor('migration')).toMatchObject({ id: 'migration', label: 'Migration' });
 });
 
 test('with no section the index leads (mobile) and the first section previews beside it (desktop)', async () => {
