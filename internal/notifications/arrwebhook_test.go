@@ -450,7 +450,7 @@ func TestArrWebhook_ValidatesConfig(t *testing.T) {
 }
 
 func TestSeriesDeleteFollowsTheDeleteToggleAndRefreshesTheShowFolder(t *testing.T) {
-	if !(&Notification{OnMovieDelete: true}).Wants(Event{Type: EventTypeSeriesDelete}) || (&Notification{}).Wants(Event{Type: EventTypeSeriesDelete}) {
+	if !(&Notification{Enabled: true, OnMovieDelete: true}).Wants(Event{Type: EventTypeSeriesDelete}) || (&Notification{Enabled: true}).Wants(Event{Type: EventTypeSeriesDelete}) {
 		t.Fatal("OnSeriesDelete should follow the shared on-delete toggle")
 	}
 	changes, ok := mediaChanges(Event{Type: EventTypeSeriesDelete, Payload: arrSeriesPayload(0)})

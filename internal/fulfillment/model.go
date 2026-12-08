@@ -343,7 +343,9 @@ type SourceReliabilityAggregate struct {
 }
 
 // ReleaseBlacklist prevents retrying one known-bad canonical hash for an
-// intent, regardless of which indexer supplied it.
+// intent, regardless of which indexer supplied it. OriginatingAttemptID is 0
+// (stored as SQL NULL) when the entry comes from an external migration without
+// a local download attempt.
 type ReleaseBlacklist struct {
 	ID                   int64
 	IntentID             int64

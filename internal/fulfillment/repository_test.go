@@ -715,3 +715,137 @@ func TestForeignKeyIntegrity(t *testing.T) {
 		t.Errorf("foreign_key_check violation in %s", tname)
 	}
 }
+
+func TestRepositoryCreateGlobalMigrationApplyWorkItem(t *testing.T) {
+	repo := NewRepository(newTestDB(t).db.DB)
+	item := &WorkItem{
+		Kind:        WorkKindMigrationApply,
+		IntentID:    SystemWorkIntentID,
+		Payload:     []byte(`{"batchId":42}`),
+		State:       WorkPending,
+		RunAt:       testClock,
+		MaxAttempts: 3,
+		CreatedAt:   testClock,
+		UpdatedAt:   testClock,
+	}
+	if err := repo.CreateGlobalWorkItem(item); err != nil {
+		t.Fatalf("CreateGlobalWorkItem(%s): %v", WorkKindMigrationApply, err)
+	}
+	got, err := repo.GetWorkItem(item.ID)
+	if err != nil {
+		t.Fatalf("GetWorkItem: %v", err)
+	}
+	if got.Kind != WorkKindMigrationApply || got.IntentID != SystemWorkIntentID || string(got.Payload) != `{"batchId":42}` {
+		t.Fatalf("work item = %+v, want global migration.apply", got)
+	}
+	// Duplicate active global migration.apply returns ErrDuplicate.
+	dup := *item
+	dup.ID = 0
+	if err := repo.CreateGlobalWorkItem(&dup); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("duplicate global migration.apply err = %v, want ErrDuplicate", err)
+	}
+}
+
+func TestRepositoryNullableOriginatingAttemptBlacklist(t *testing.T) {
+	td := newTestDB(t)
+	repo := NewRepository(td.db.DB)
+	intent := mustCreateIntent(t, repo, newIntent(MediaTypeMovie, "tmdb:migrated-blocklist"))
+
+	hash1 := "1111111111111111111111111111111111111111"
+	hash2 := "2222222222222222222222222222222222222222"
+	hash3 := "3333333333333333333333333333333333333333"
+
+	// Multiple migrated rows with OriginatingAttemptID == 0 (SQL NULL) succeed.
+	for _, h := range []string{hash1, hash2} {
+		rule := &ReleaseBlacklist{
+			IntentID:             intent.ID,
+			CanonicalHash:        h,
+			OriginatingAttemptID: 0,
+			ClassificationReason: "migrated_radarr",
+			Actor:                Actor("migration"),
+			CreatedAt:            testClock,
+		}
+		if err := repo.CreateReleaseBlacklist(rule); err != nil {
+			t.Fatalf("CreateReleaseBlacklist NULL attempt (%s): %v", h, err)
+		}
+		if rule.ID == 0 {
+			t.Fatalf("expected assigned blacklist id for %s", h)
+		}
+	}
+
+	// Verify SQLite actually stored NULL for originating_attempt_id.
+	var nullCount int
+	if err := td.db.QueryRow(`SELECT COUNT(*) FROM fulfillment_release_blacklists WHERE intent_id=? AND originating_attempt_id IS NULL`, intent.ID).Scan(&nullCount); err != nil || nullCount != 2 {
+		t.Fatalf("null originating_attempt_id count = %d err=%v, want 2", nullCount, err)
+	}
+
+	// Duplicate (intent_id, canonical_hash) still returns ErrDuplicate.
+	if err := repo.CreateReleaseBlacklist(&ReleaseBlacklist{
+		IntentID:             intent.ID,
+		CanonicalHash:        hash1,
+		OriginatingAttemptID: 0,
+		ClassificationReason: "migrated_radarr",
+		Actor:                Actor("migration"),
+		CreatedAt:            testClock,
+	}); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("duplicate migrated hash err = %v, want ErrDuplicate", err)
+	}
+
+	// Mix in one attempt-backed blacklist row on the same intent.
+	attempt := &DownloadAttempt{
+		IntentID:       intent.ID,
+		AttemptNumber:  1,
+		InfoHash:       hash3,
+		State:          AttemptFailed,
+		Reason:         ReasonAttemptFailedHealth,
+		DownloaderHash: hash3,
+		PolicyVersion:  1,
+	}
+	if err := repo.CreateAttempt(attempt); err != nil {
+		t.Fatalf("CreateAttempt: %v", err)
+	}
+	if err := repo.CreateReleaseBlacklist(&ReleaseBlacklist{
+		IntentID:             intent.ID,
+		CanonicalHash:        hash3,
+		OriginatingAttemptID: attempt.ID,
+		ClassificationReason: "zero_progress",
+		Actor:                ActorSystem,
+		CreatedAt:            testClock,
+	}); err != nil {
+		t.Fatalf("CreateReleaseBlacklist attempt-backed: %v", err)
+	}
+
+	// Both IsHashBlacklisted and listActiveBlacklistHashes see NULL-attempt and attempt-backed rows.
+	active, err := repo.listActiveBlacklistHashes(intent.ID, testClock)
+	if err != nil {
+		t.Fatalf("listActiveBlacklistHashes: %v", err)
+	}
+	if len(active) != 3 {
+		t.Fatalf("active blacklist hashes = %#v, want 3", active)
+	}
+	for _, h := range []string{hash1, hash2, hash3} {
+		blocked, err := repo.IsHashBlacklisted(intent.ID, h, testClock)
+		if err != nil || !blocked {
+			t.Fatalf("IsHashBlacklisted(%s) = %v, err=%v, want true", h, blocked, err)
+		}
+	}
+
+	// ListReleaseBlacklistsByIntent scans both NULL and non-NULL attempt IDs cleanly.
+	rules, err := repo.ListReleaseBlacklistsByIntent(intent.ID)
+	if err != nil || len(rules) != 3 {
+		t.Fatalf("ListReleaseBlacklistsByIntent = %#v err=%v, want 3", rules, err)
+	}
+	if rules[0].OriginatingAttemptID != 0 || rules[1].OriginatingAttemptID != 0 || rules[2].OriginatingAttemptID != attempt.ID {
+		t.Fatalf("scanned originating_attempt_ids = [%d, %d, %d], want [0, 0, %d]",
+			rules[0].OriginatingAttemptID, rules[1].OriginatingAttemptID, rules[2].OriginatingAttemptID, attempt.ID)
+	}
+
+	// GetReleaseBlacklistByOriginatingAttempt(0) returns ErrNotFound; attempt.ID returns the attempt-backed row.
+	if _, err := repo.GetReleaseBlacklistByOriginatingAttempt(0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetReleaseBlacklistByOriginatingAttempt(0) err = %v, want ErrNotFound", err)
+	}
+	byAttempt, err := repo.GetReleaseBlacklistByOriginatingAttempt(attempt.ID)
+	if err != nil || byAttempt.CanonicalHash != hash3 || byAttempt.OriginatingAttemptID != attempt.ID {
+		t.Fatalf("GetReleaseBlacklistByOriginatingAttempt(%d) = %+v err=%v", attempt.ID, byAttempt, err)
+	}
+}
