@@ -69,7 +69,10 @@ export class SetupView extends LitElement {
                 this.qbSaved = status.connection;
                 this.qb = { ...seed, host: seed.host || CLIENTS[seed.clientType].host, enabled: true };
             }
-            if (step === 'done') this.apiKey = (await API.settings.regenerateApiKey()).apiKey;
+            if (step === 'done') {
+                const created = await API.settings.bootstrapAPIKey();
+                this.apiKey = created.apiKey ?? '';
+            }
         } catch (error) {
             this.loadError = errorText(error, 'Could not load this step.');
         } finally {
@@ -251,10 +254,12 @@ export class SetupView extends LitElement {
                     <span class="eyebrow">Using Seerr?</span>
                     <p>Add ArrGo in Seerr twice: as a <strong>Radarr</strong> server with hostname <code>radarr</code> and as a
                         <strong>Sonarr</strong> server with hostname <code>sonarr</code>. Both use port <code>8090</code> and this API key:</p>
-                    <div class="with-btn">
-                        <input class="field mono" readonly aria-label="ArrGo API key" .value=${this.apiKey}>
-                        <button class="btn sm" type="button" @click=${() => this.copyKey()}>${this.copied ? 'Copied' : 'Copy'}</button>
-                    </div>
+                    ${this.apiKey ? html`
+                        <div class="with-btn">
+                            <input class="field mono" readonly aria-label="ArrGo API key" .value=${this.apiKey}>
+                            <button class="btn sm" type="button" @click=${() => this.copyKey()}>${this.copied ? 'Copied' : 'Copy'}</button>
+                        </div>` : html`
+                        <p>An API key already exists. Manage or create one under <strong>Settings › API keys</strong>.</p>`}
                     ${result(this.outcome)}
                 </div>
                 <button class="btn primary block" type="button" ?disabled=${disabled} @click=${() => this.finish()}>${this.busy ? 'Opening…' : 'Open ArrGo'}</button>

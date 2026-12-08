@@ -280,6 +280,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		r.Post("/api-key/regenerate", h.handleRegenerateAPIKey)
 		r.Get("/api-keys", h.handleListAPIKeys)
 		r.Post("/api-keys", h.handleCreateAPIKey)
+		r.Post("/api-keys/bootstrap", h.handleBootstrapAPIKey)
 		r.Post("/api-keys/{id}/revoke", h.handleRevokeAPIKey)
 		r.Get("/media", h.handleGetMediaSettings)
 		r.Put("/media", h.handleUpdateMediaSettings)

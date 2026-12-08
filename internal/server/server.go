@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/theoneandonlyenx/arrgo/internal/api/admin"
@@ -543,13 +544,32 @@ func (s *Server) adminAuth(next http.Handler) http.Handler {
 		}
 		allowed := []apikeys.Scope{apikeys.ScopeAdmin}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			allowed = append(allowed, apikeys.ScopeRead)
+			if !readScopeDenied(r.URL.Path) {
+				allowed = append(allowed, apikeys.ScopeRead)
+			}
 		}
 		if !s.authorizeAPIKey(w, r, allowed...) {
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// readScopeDenied keeps a widget-style read key away from routes that can
+// expose secrets or stream all events. An admin key still passes.
+func readScopeDenied(path string) bool {
+	path = strings.ToLower(strings.TrimRight(path, "/"))
+	for _, prefix := range []string{
+		"/api/admin/backups",
+		"/api/admin/settings/api-key",
+		"/api/admin/settings/api-keys",
+		"/api/admin/ws",
+	} {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) authorizeAPIKey(w http.ResponseWriter, r *http.Request, allowed ...apikeys.Scope) bool {

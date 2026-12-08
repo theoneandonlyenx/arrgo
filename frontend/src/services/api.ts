@@ -135,6 +135,7 @@ export const API = {
             return API.post('/admin/settings/api-keys', { name, scopes });
         },
         revokeAPIKey(id: number): Promise<unknown> { return API.post(`/admin/settings/api-keys/${id}/revoke`, {}); },
+        bootstrapAPIKey(): Promise<{ created?: boolean; apiKey?: string; key?: APIKey }> { return API.post('/admin/settings/api-keys/bootstrap', {}); },
         regenerateApiKey(): Promise<{ apiKey: string; key: APIKey }> { return API.post('/admin/settings/api-key/regenerate', {}); },
         availability(): Promise<{ delayDays: number }> { return API.get('/admin/settings/availability'); },
         saveAvailability(delayDays: number): Promise<{ delayDays: number }> {

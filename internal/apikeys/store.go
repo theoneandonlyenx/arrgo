@@ -108,6 +108,56 @@ func (s *Store) Create(ctx context.Context, name string, scopes []Scope) (string
 	return token, &Key{ID: id, Name: name, Scopes: scopes, CreatedAt: now}, nil
 }
 
+// Bootstrap creates one key only when no non-revoked key exists. It never
+// revokes an existing key, so calling it again is safe.
+func (s *Store) Bootstrap(ctx context.Context, name string, scopes []Scope) (string, *Key, bool, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", nil, false, errors.New("API key name is required")
+	}
+	scopes, err := normalizeScopes(scopes)
+	if err != nil {
+		return "", nil, false, err
+	}
+	token, err := generateToken()
+	if err != nil {
+		return "", nil, false, fmt.Errorf("generate API key: %w", err)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", nil, false, fmt.Errorf("bootstrap API key: %w", err)
+	}
+	defer tx.Rollback()
+
+	var active int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL`).Scan(&active); err != nil {
+		return "", nil, false, fmt.Errorf("bootstrap API key: %w", err)
+	}
+	if active > 0 {
+		if err := tx.Commit(); err != nil {
+			return "", nil, false, fmt.Errorf("bootstrap API key: %w", err)
+		}
+		return "", nil, false, nil
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO api_keys (name, key_hash, scopes, created_at) VALUES (?, ?, ?, ?)
+	`, name, hashToken(token), encodeScopes(scopes), now.Format(time.RFC3339))
+	if err != nil {
+		return "", nil, false, fmt.Errorf("save API key: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return "", nil, false, fmt.Errorf("read API key id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", nil, false, fmt.Errorf("bootstrap API key: %w", err)
+	}
+	return token, &Key{ID: id, Name: name, Scopes: scopes, CreatedAt: now}, true, nil
+}
+
 // List returns every key, revoked ones included, without secrets.
 func (s *Store) List(ctx context.Context) ([]Key, error) {
 	rows, err := s.db.QueryContext(ctx, `

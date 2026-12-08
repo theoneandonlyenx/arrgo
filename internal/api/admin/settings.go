@@ -59,6 +59,25 @@ func (h *Handler) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	renderJSON(w, map[string]any{"apiKey": apiKey, "key": key})
 }
 
+// handleBootstrapAPIKey creates the first key for the setup wizard. It never
+// rotates: if any non-revoked key exists it returns no key.
+func (h *Handler) handleBootstrapAPIKey(w http.ResponseWriter, r *http.Request) {
+	if h.apiKeys == nil {
+		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	apiKey, key, created, err := h.apiKeys.Bootstrap(r.Context(), apikeys.LegacyName, apikeys.LegacyScopes)
+	if err != nil {
+		http.Error(w, "Failed to create API key", http.StatusInternalServerError)
+		return
+	}
+	if !created {
+		renderJSON(w, map[string]any{"created": false})
+		return
+	}
+	renderJSON(w, map[string]any{"created": true, "apiKey": apiKey, "key": key})
+}
+
 func (h *Handler) handleRevokeAPIKey(w http.ResponseWriter, r *http.Request) {
 	if h.apiKeys == nil {
 		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)

@@ -67,6 +67,103 @@ func TestAPIKeyScopesOnlyAllowedOnOwnRouteGroup(t *testing.T) {
 	}
 }
 
+func TestReadScopeDeniedSensitiveAdminRoutes(t *testing.T) {
+	srv := setupTestServer()
+	ctx := context.Background()
+	readKey, _, err := srv.apiKeys.Create(ctx, "widget", []apikeys.Scope{apikeys.ScopeRead})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminKey, _, err := srv.apiKeys.Create(ctx, "admin", []apikeys.Scope{apikeys.ScopeAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func(path, key string) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Api-Key", key)
+		rec := httptest.NewRecorder()
+		srv.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if !readScopeDenied("/API/ADMIN/BACKUPS/example.db/download") {
+		t.Fatal("deny list is not case-insensitive")
+	}
+	for _, path := range []string{
+		"/api/admin/backups/example.db/download",
+		"/api/admin/settings/api-keys",
+	} {
+		if code := status(path, readKey); code != http.StatusForbidden {
+			t.Fatalf("%s with read key: status = %d, want 403", path, code)
+		}
+		if code := status(path, adminKey); code == http.StatusUnauthorized || code == http.StatusForbidden {
+			t.Fatalf("%s with admin key: status = %d, want allowed", path, code)
+		}
+	}
+}
+
+func TestBootstrapAPIKeyCreatesOnlyOnce(t *testing.T) {
+	db, err := database.New(config.DatabaseConfig{Path: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	settingsSvc := settings.NewService(db.DB)
+	userSvc := auth.NewUserService(db.DB)
+	sessionSvc := auth.NewSessionService(db.DB)
+	user, err := userSvc.CreateUser("bootstrap", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := sessionSvc.CreateSession(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(&config.Config{}, db, nil, nil, nil, nil, nil, settingsSvc, userSvc, sessionSvc, nil, nil, nil, nil)
+
+	bootstrap := func(cookie bool) (int, map[string]any) {
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/settings/api-keys/bootstrap", nil)
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: session})
+		}
+		rec := httptest.NewRecorder()
+		srv.router.ServeHTTP(rec, req)
+		var body map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body
+	}
+
+	if code, _ := bootstrap(false); code != http.StatusUnauthorized {
+		t.Fatalf("anonymous bootstrap status = %d, want 401", code)
+	}
+	code, first := bootstrap(true)
+	if code != http.StatusOK || first["created"] != true {
+		t.Fatalf("first bootstrap = %d %v, want created", code, first)
+	}
+	token, _ := first["apiKey"].(string)
+	if token == "" {
+		t.Fatalf("first bootstrap returned no key: %v", first)
+	}
+	code, second := bootstrap(true)
+	if code != http.StatusOK || second["created"] != false || second["apiKey"] != nil {
+		t.Fatalf("second bootstrap = %d %v, want no key", code, second)
+	}
+	var active int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 1 {
+		t.Fatalf("active keys = %d, want 1", active)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v3/system/status", nil)
+	req.Host = "radarr:8090"
+	req.Header.Set("X-Api-Key", token)
+	rec := httptest.NewRecorder()
+	srv.router.ServeHTTP(rec, req)
+	if rec.Code == http.StatusUnauthorized {
+		t.Fatalf("bootstrap key was revoked: %d", rec.Code)
+	}
+}
+
 func TestAPIKeyLookupOrder(t *testing.T) {
 	srv := setupTestServer()
 	ctx := context.Background()
