@@ -17,13 +17,12 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/movies"
 	"github.com/theoneandonlyenx/arrgo/internal/quality"
 	"github.com/theoneandonlyenx/arrgo/internal/shows"
-	"github.com/theoneandonlyenx/arrgo/internal/testkit"
 	"github.com/theoneandonlyenx/arrgo/internal/tmdb"
 )
 
 type migrationTestEnv struct {
 	db        *database.DB
-	clock     *testkit.FakeClock
+	clock     *migrationTestClock
 	quality   *quality.Service
 	movies    *movies.Service
 	shows     *shows.Service
@@ -53,7 +52,7 @@ func newMigrationTestEnv(t *testing.T) *migrationTestEnv {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	clock := testkit.NewFakeClock(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	clock := newMigrationTestClock(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
 	qualitySvc := quality.NewService(quality.NewRepository(db))
 	env := &migrationTestEnv{
 		db:        db,
