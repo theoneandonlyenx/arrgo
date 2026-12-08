@@ -119,10 +119,14 @@ func (h *MigrationHandler) handleCaptureArchiveSnapshot(w http.ResponseWriter, r
 		}
 		switch part.FormName() {
 		case "sourceApp":
-			data, readErr := io.ReadAll(io.LimitReader(part, migrationSourceAppLimit))
+			data, readErr := io.ReadAll(io.LimitReader(part, migrationSourceAppLimit+1))
 			_ = part.Close()
 			if readErr != nil {
 				http.Error(w, "invalid source app", http.StatusBadRequest)
+				return
+			}
+			if len(data) > migrationSourceAppLimit {
+				http.Error(w, "sourceApp is too long", http.StatusBadRequest)
 				return
 			}
 			sourceApp = strings.TrimSpace(string(data))

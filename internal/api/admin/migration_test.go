@@ -285,6 +285,19 @@ func TestMigrationArchiveUpload(t *testing.T) {
 	}
 }
 
+func TestMigrationArchiveRejectsOverlongSourceApp(t *testing.T) {
+	source := &fakeMigrationSource{archiveSnapshot: &migration.Snapshot{ID: 5, SourceApp: migration.SourceRadarr}}
+	router := newMigrationTestRouter(source)
+
+	rec := serveMigration(router, multipartArchiveRequest(t, "radarr"+strings.Repeat("x", 100), "radarr.zip", []byte("x")))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("overlong source app status = %d: %s", rec.Code, rec.Body)
+	}
+	if source.archiveApp != "" {
+		t.Fatalf("overlong source app reached capture: %q", source.archiveApp)
+	}
+}
+
 func TestMigrationPreview(t *testing.T) {
 	source := &fakeMigrationSource{preview: &migration.Preview{SnapshotIDs: []int64{1, 2}}}
 	router := newMigrationTestRouter(source)
