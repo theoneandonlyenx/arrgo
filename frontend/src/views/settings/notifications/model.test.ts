@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Notification } from '../../../types';
 import { CHANNELS, hostOf } from './channels';
 import type { ChannelType } from './channels';
-import { channelComplete, channelPayload, channelSeed, channelTarget, eventCount, newChannel, validateChannel } from './model';
+import { channelComplete, channelCue, channelNeedsSecret, channelPayload, channelSeed, channelTarget, eventCount, newChannel, validateChannel } from './model';
 
 const named = (type: ChannelType, config: Record<string, string | number | boolean> = {}, over: Partial<Notification> = {}): Notification => {
     const n = newChannel(type);
@@ -111,3 +111,18 @@ test('event count ignores events a media server never gets', () => {
     expect(eventCount({ ...newChannel('Plex'), onGrab: true, onHealthIssue: true })).toBe(5);
     expect(eventCount(newChannel('Discord'))).toBe(6);
 });
+
+test('new and legacy channels are enabled, and paused ones say what they need', () => {
+    expect(newChannel('Discord').enabled).toBe(true);
+    const legacy = named('Discord');
+    delete (legacy as { enabled?: boolean }).enabled;
+    expect(channelSeed(legacy).enabled).toBe(true);
+    expect(channelSeed(named('Discord')).enabled).toBe(true);
+    const paused = { ...named('Discord', { webhookUrl: '' }, { enabled: false }) };
+    expect(channelNeedsSecret(paused)).toBe(true);
+    expect(channelCue(paused)).toBe('Off · Needs secret');
+    expect(channelCue({ ...paused, savedSecrets: ['webhookUrl'] })).toBe('Off');
+    expect(channelCue({ ...paused, enabled: true })).toBe('');
+    expect(channelNeedsSecret({ ...paused, savedSecrets: ['webhookUrl'] })).toBe(false);
+});
+

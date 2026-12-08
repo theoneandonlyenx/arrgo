@@ -117,6 +117,7 @@ test('creating a Radarr/Sonarr webhook channel posts the typed form', async () =
     await type(page, 'f-url', 'http://bazarr:6767/api/webhooks/radarr');
     await press(page, 'Save');
     expect(sent).toMatchObject({ name: 'Subs', implementation: 'ArrWebhook', onMovieAdded: true, onGrab: true, onApplicationUpdate: true });
+    expect(sent.enabled).toBe(true);
     expect(sent.config).toEqual({ url: 'http://bazarr:6767/api/webhooks/radarr', method: 'POST', username: '', password: '' });
     expect(sent).not.toHaveProperty('savedSecrets');
 });
@@ -374,4 +375,34 @@ test('the empty state mentions the new kinds of channel', async () => {
     const page = await mount(() => undefined, []);
     const message = root(page).querySelector('ds-state[kind="empty"]')?.getAttribute('message') ?? '';
     for (const word of ['Discord', 'Telegram', 'ntfy', 'Plex', 'Bazarr']) expect(message).toContain(word);
+});
+
+test('turning a channel off keeps every event subscription', async () => {
+    let sent: any;
+    const page = await mount((method, url, body) => { if (method === 'PUT' && url === '/admin/notification/7') { sent = body; return json({}); } });
+    await press(page, 'Living room');
+    const enabled = root(page).getElementById('c-enabled') as HTMLInputElement;
+    expect(enabled.checked).toBe(true);
+    enabled.checked = false;
+    enabled.dispatchEvent(new Event('change'));
+    await settle(page);
+    await press(page, 'Save');
+    expect(sent.enabled).toBe(false);
+    expect(sent).toMatchObject({ onImport: true, onUpgrade: true, onRename: true, onMovieDelete: true, onMovieFileDelete: true });
+});
+
+test('a paused channel without saved secrets shows Off and Needs secret', async () => {
+    const paused: Notification = { ...newChannel('Discord'), id: 1, name: 'Migrated webhook', enabled: false, config: { webhookUrl: '', username: '', avatarUrl: '' } };
+    const page = await mount(() => undefined, [paused]);
+    const row = root(page).querySelector('.list .open')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(row).toContain('Off · Needs secret');
+    expect(row).toContain('Incomplete');
+});
+
+test('a paused channel that has its secret only says Off', async () => {
+    const paused: Notification = { ...newChannel('Telegram'), id: 2, name: 'Paused bot', enabled: false, config: { ...newChannel('Telegram').config, chatId: '-100123' }, savedSecrets: ['botToken'] };
+    const page = await mount(() => undefined, [paused]);
+    const row = root(page).querySelector('.list .open')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(row).toContain('Off');
+    expect(row).not.toContain('Needs secret');
 });

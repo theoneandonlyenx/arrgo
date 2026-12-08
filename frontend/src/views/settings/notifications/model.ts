@@ -31,6 +31,16 @@ export const MORE_EVENTS: EventDef[] = [
 export const visibleEvents = (type: ChannelType, events: EventDef[]) => events.filter(ev => !CHANNELS[type].hidden?.includes(ev.key));
 export const channelLabel = (n: Notification) => CHANNELS[n.implementation]?.label ?? n.implementation;
 
+// A paused channel that never had its secrets saved is waiting for re-entry
+// (for example one imported by Migration), so the row says so.
+export const channelNeedsSecret = (n: Notification) =>
+    (CHANNELS[n.implementation]?.fields ?? []).some(f => f.kind === 'password' && f.required && !isSavedSecret(n, f));
+
+export function channelCue(n: Notification): string {
+    if (n.enabled) return '';
+    return channelNeedsSecret(n) ? 'Off · Needs secret' : 'Off';
+}
+
 // Number inputs arrive as text; whole numbers are stored as numbers, anything
 // else stays text so validation can point at it.
 export const numberInput = (v: string) => /^-?\d+$/.test(v.trim()) ? Number(v) : v;
@@ -42,6 +52,7 @@ export function newChannel(type: ChannelType = 'Discord', keep?: Partial<Notific
         name: keep?.name ?? '',
         implementation: type,
         config: Object.fromEntries(def.fields.map(f => [f.key, fieldDefault(f)])),
+        enabled: keep?.enabled ?? true,
         tags: keep?.tags ?? '',
         ...events,
     };
@@ -54,6 +65,7 @@ export function newChannel(type: ChannelType = 'Discord', keep?: Partial<Notific
 export function channelSeed(n: Notification): Notification {
     const copy: Notification = JSON.parse(JSON.stringify(n));
     copy.config = copy.config ?? {};
+    if (typeof copy.enabled !== 'boolean') copy.enabled = true;
     for (const f of CHANNELS[n.implementation]?.fields ?? []) {
         const v = copy.config[f.key];
         if (f.kind === 'password') copy.config[f.key] = '';

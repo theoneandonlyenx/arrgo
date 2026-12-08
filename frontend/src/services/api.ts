@@ -1,4 +1,5 @@
 import { AuthResponse, CandidateReservoirEntry, ImportList, ImportListExclusion, ImportListInput, TraktStatus, MediaFolders, DownloadRow, EpisodeOperations, IndexerDefault, SeerrHealth, SeerrIntegration, SeerrIntegrationDiagnostic, ManagedIndexer, ManagedIndexerInput, MovieOperations, MovieRemovalOperation, MovieRemovalOptions, QbittorrentConnection, QbittorrentHealth, SearchQueryAttempt, Show, ShowDetail, ShowOperations, ShowTimeline, SubtitleAssignment, SubtitleCandidate, SubtitleEvaluation, SubtitleOwnerMedia, SubtitleProfile, SubtitleProfileInput, SubtitleProvider, SubtitleProviderHealth, SubtitleDiagnostics, PathCheck, PathMapping, LibraryImportItem, LibraryImportOverview, LibraryImportRequest, CutoffUnmetRecord, MinimumAvailability, Movie, BackupEntry, BackupList, BackupSettings, LayoutMediaType, NamingConfig, NamingPreview, NamingState, RenameJob, RenameItem, RootFolder } from "../types";
+import type { Batch, LiveSourceRequest, MigrationAPI, Preview, RootPathMapping, Selection, Snapshot, SourceApp, UndoReport } from "../types";
 
 const BASE_URL = '/api';
 
@@ -167,6 +168,55 @@ export const API = {
             return response.json();
         },
     },
+
+    migration: {
+        listSnapshots(): Promise<Snapshot[]> {
+            return API.get<Snapshot[]>('/admin/migration/snapshots');
+        },
+
+        captureLiveSnapshot(request: LiveSourceRequest): Promise<Snapshot> {
+            return API.post('/admin/migration/snapshots/live', request);
+        },
+
+        // Multipart: the browser sets the boundary, so this bypasses the JSON content type request() forces.
+        async uploadArchiveSnapshot(sourceApp: SourceApp, file: File): Promise<Snapshot> {
+            const body = new FormData();
+            body.append('sourceApp', sourceApp);
+            body.append('file', file);
+            const response = await fetch(`${BASE_URL}/admin/migration/snapshots/archive`, { method: 'POST', credentials: 'include', body });
+            if (response.status === 401) { window.location.hash = '#login'; throw new Error('Unauthorized'); }
+            if (!response.ok) throw new Error((await response.text()) || `Upload failed (${response.status})`);
+            return response.json();
+        },
+
+        getSnapshot(id: number): Promise<Snapshot> {
+            return API.get(`/admin/migration/snapshots/${id}`);
+        },
+
+        deleteSnapshot(id: number): Promise<void> {
+            return API.delete<void>(`/admin/migration/snapshots/${id}`);
+        },
+
+        preview(snapshotIds: number[], rootMappings?: RootPathMapping[]): Promise<Preview> {
+            return API.post('/admin/migration/preview', { snapshotIds, rootMappings });
+        },
+
+        apply(selection: Selection): Promise<Batch> {
+            return API.post('/admin/migration/apply', selection);
+        },
+
+        listBatches(): Promise<Batch[]> {
+            return API.get<Batch[]>('/admin/migration/batches');
+        },
+
+        getBatch(id: number): Promise<Batch> {
+            return API.get(`/admin/migration/batches/${id}`);
+        },
+
+        undoBatch(id: number): Promise<UndoReport> {
+            return API.post(`/admin/migration/batches/${id}/undo`, {});
+        }
+    } as MigrationAPI,
 
     async get<T>(path: string): Promise<T> {
         return this.request<T>(path, { method: 'GET' });
