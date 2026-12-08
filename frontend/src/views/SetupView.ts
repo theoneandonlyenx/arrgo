@@ -69,7 +69,7 @@ export class SetupView extends LitElement {
                 this.qbSaved = status.connection;
                 this.qb = { ...seed, host: seed.host || CLIENTS[seed.clientType].host, enabled: true };
             }
-            if (step === 'done') this.apiKey = (await API.settings.apiKey()).apiKey;
+            if (step === 'done') this.apiKey = (await API.settings.regenerateApiKey()).apiKey;
         } catch (error) {
             this.loadError = errorText(error, 'Could not load this step.');
         } finally {

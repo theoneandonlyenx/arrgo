@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -17,6 +17,7 @@ import (
 	importlistsapi "github.com/theoneandonlyenx/arrgo/internal/api/importlists"
 	"github.com/theoneandonlyenx/arrgo/internal/api/intake"
 	subtitlesapi "github.com/theoneandonlyenx/arrgo/internal/api/subtitles"
+	"github.com/theoneandonlyenx/arrgo/internal/apikeys"
 	auth_internal "github.com/theoneandonlyenx/arrgo/internal/auth"
 	"github.com/theoneandonlyenx/arrgo/internal/backup"
 	"github.com/theoneandonlyenx/arrgo/internal/config"
@@ -57,11 +58,10 @@ type Server struct {
 	showService     *shows.Service
 	qualityService  *quality.Service
 	settingsService interface {
-		GetAPIKey() (string, error)
-		RegenerateAPIKey() (string, error)
 		Get(key string) (string, error)
 		Set(key, value string) error
 	}
+	apiKeys             *apikeys.Store
 	userService         *auth_internal.UserService
 	sessionService      *auth_internal.SessionService
 	router              *chi.Mux
@@ -184,7 +184,7 @@ func (s *Server) SetSubtitles(service *subtitles.Service) {
 	}
 	s.subtitles = service
 	s.router.Route("/api/admin/subtitles", func(r chi.Router) {
-		r.Use(s.sessionService.RequireAuth)
+		r.Use(s.adminAuth)
 		r.Use(s.DBLogger("SubtitleAPI"))
 		subtitlesapi.New(service).RegisterRoutes(r)
 	})
@@ -197,7 +197,7 @@ func (s *Server) SetMigration(source admin.MigrationSource) {
 	}
 	s.migration = source
 	s.router.Route("/api/admin/migration", func(r chi.Router) {
-		r.Use(s.sessionService.RequireAuth)
+		r.Use(s.adminAuth)
 		r.Use(s.DBLogger("MigrationAPI"))
 		admin.NewMigrationHandler(source).RegisterRoutes(r)
 	})
@@ -208,7 +208,7 @@ func (s *Server) SetImportLists(service *importlists.Service, trakt importlists.
 		return
 	}
 	s.router.Route("/api/admin/importlists", func(r chi.Router) {
-		r.Use(s.sessionService.RequireAuth)
+		r.Use(s.adminAuth)
 		r.Use(s.DBLogger("ImportListsAPI"))
 		importlistsapi.New(service, trakt).RegisterRoutes(r)
 	})
@@ -259,8 +259,6 @@ func TargetResolver(movieSvc *movies.Service, showSvc *shows.Service) fulfillmen
 }
 
 func New(cfg *config.Config, db *database.DB, idx *indexer.Manager, dl downloader.Client, movieSvc *movies.Service, qualitySvc *quality.Service, tmdbClient *tmdb.Client, settingsSvc interface {
-	GetAPIKey() (string, error)
-	RegenerateAPIKey() (string, error)
 	Get(key string) (string, error)
 	Set(key, value string) error
 }, userSvc *auth_internal.UserService, sessionSvc *auth_internal.SessionService, eventMgr *events.Manager, loggerSvc *logger.Service, workStatus admin.WorkStatusSource, reconciliation admin.DownloaderReconciliationSource, showSvcs ...*shows.Service) *Server {
@@ -269,8 +267,6 @@ func New(cfg *config.Config, db *database.DB, idx *indexer.Manager, dl downloade
 
 // NewWithManagedIndexers makes the indexer admin routes and movie searches use the managed service.
 func NewWithManagedIndexers(cfg *config.Config, db *database.DB, idx *indexer.Manager, managedIndexers *indexer.Service, dl downloader.Client, movieSvc *movies.Service, qualitySvc *quality.Service, tmdbClient *tmdb.Client, settingsSvc interface {
-	GetAPIKey() (string, error)
-	RegenerateAPIKey() (string, error)
 	Get(key string) (string, error)
 	Set(key, value string) error
 }, userSvc *auth_internal.UserService, sessionSvc *auth_internal.SessionService, eventMgr *events.Manager, loggerSvc *logger.Service, workStatus admin.WorkStatusSource, reconciliation admin.DownloaderReconciliationSource, showSvcs ...*shows.Service) *Server {
@@ -278,8 +274,6 @@ func NewWithManagedIndexers(cfg *config.Config, db *database.DB, idx *indexer.Ma
 }
 
 func newServer(cfg *config.Config, db *database.DB, idx *indexer.Manager, managedIndexers *indexer.Service, dl downloader.Client, movieSvc *movies.Service, qualitySvc *quality.Service, tmdbClient *tmdb.Client, settingsSvc interface {
-	GetAPIKey() (string, error)
-	RegenerateAPIKey() (string, error)
 	Get(key string) (string, error)
 	Set(key, value string) error
 }, userSvc *auth_internal.UserService, sessionSvc *auth_internal.SessionService, eventMgr *events.Manager, loggerSvc *logger.Service, workStatus admin.WorkStatusSource, reconciliation admin.DownloaderReconciliationSource, showSvcs ...*shows.Service) *Server {
@@ -302,6 +296,16 @@ func newServer(cfg *config.Config, db *database.DB, idx *indexer.Manager, manage
 	}
 	if reconciliation != nil {
 		s.reconciliation = reconciliation
+	}
+	if db != nil {
+		s.apiKeys = apikeys.NewStore(db.DB)
+		if settingsSvc != nil {
+			if legacy, err := settingsSvc.Get(settings.KeyAPIKey); err != nil {
+				log.Printf("Warning: Failed to read the legacy API key: %v", err)
+			} else if err := s.apiKeys.MigrateLegacy(context.Background(), legacy); err != nil {
+				log.Printf("Warning: Failed to migrate the legacy API key: %v", err)
+			}
+		}
 	}
 	if len(showSvcs) > 0 {
 		s.showService = showSvcs[0]
@@ -440,7 +444,7 @@ func (s *Server) setupRoutes() {
 		})
 
 		r.Route("/admin", func(r chi.Router) {
-			r.Use(s.sessionService.RequireAuth)
+			r.Use(s.adminAuth)
 			r.Use(s.DBLogger("AdminAPI"))
 			r.Get("/ws", s.eventManager.ServeWS)
 			if s.pushService != nil {
@@ -452,6 +456,7 @@ func (s *Server) setupRoutes() {
 				search = service
 			}
 			adminAPI := admin.NewWithManagedIndexersAndSearch(s.movieService, s.qualityService, s.settingsService, s.indexer, s.managedIndexers, s.tmdb, s.eventManager, s.notificationService, s.loggerService, s.cfg, s.workStatus, s.downloader, s.reconciliation, search)
+			adminAPI.SetAPIKeys(s.apiKeys)
 			adminAPI.SetFulfillmentIntervention(s)
 			adminAPI.SetShows(s.showService)
 			adminAPI.SetFulfillmentIntents(s)
@@ -513,25 +518,72 @@ func (s *Server) setupPending() bool {
 	return false
 }
 
-// publicAPIKeyMiddleware authenticates against the current key, then rewrites the
-// credential to token so downstream handlers holding a fixed key accept it.
-func publicAPIKeyMiddleware(currentKey func() string) func(http.Handler) http.Handler {
+// apiKeyMiddleware authenticates a scoped key and enforces the route group
+// chosen by scope for this request. It is the only API-key authorizer.
+func (s *Server) apiKeyMiddleware(scope func(*http.Request) apikeys.Scope) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			provided := r.Header.Get("X-Api-Key")
-			if provided == "" {
-				provided = r.URL.Query().Get("apikey")
-			}
-			apiKey := currentKey()
-			if apiKey == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(apiKey)) != 1 {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":"Unauthorized - API key required","message":"Invalid API key"}`))
+			if !s.authorizeAPIKey(w, r, scope(r)) {
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// adminAuth keeps the existing session/cookie login and also accepts a scoped
+// key: admin for every method, read for GET and HEAD only.
+func (s *Server) adminAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.sessionService != nil {
+			if session, ok := s.sessionService.FromRequest(r); ok {
+				next.ServeHTTP(w, r.WithContext(auth_internal.WithUserID(r.Context(), session.UserID)))
+				return
+			}
+		}
+		allowed := []apikeys.Scope{apikeys.ScopeAdmin}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			allowed = append(allowed, apikeys.ScopeRead)
+		}
+		if !s.authorizeAPIKey(w, r, allowed...) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) authorizeAPIKey(w http.ResponseWriter, r *http.Request, allowed ...apikeys.Scope) bool {
+	token, present := apikeys.Credential(r)
+	if !present || s.apiKeys == nil {
+		writeAPIKeyError(w, http.StatusUnauthorized, "Unauthorized - API key required", "Invalid API key")
+		return false
+	}
+	key, err := s.apiKeys.Authenticate(r.Context(), token)
+	if errors.Is(err, apikeys.ErrInvalidKey) {
+		writeAPIKeyError(w, http.StatusUnauthorized, "Unauthorized - API key required", "Invalid API key")
+		return false
+	}
+	if err != nil {
+		log.Printf("Warning: Failed to check API key: %v", err)
+		writeAPIKeyError(w, http.StatusInternalServerError, "API key check failed", "Try again")
+		return false
+	}
+	for _, scope := range allowed {
+		if key.Has(scope) {
+			if err := s.apiKeys.Touch(r.Context(), key.ID); err != nil {
+				log.Printf("Warning: Failed to record API key use: %v", err)
+			}
+			return true
+		}
+	}
+	writeAPIKeyError(w, http.StatusForbidden, "Forbidden - API key scope does not allow this endpoint", "This key cannot use this API")
+	return false
+}
+
+func writeAPIKeyError(w http.ResponseWriter, status int, message, detail string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message, "message": detail})
 }
 
 func (s *Server) Start() error {

@@ -23,7 +23,7 @@ function stubSettings() {
     spy(spyOn(API.settings, 'tmdb').mockResolvedValue({ configured: false }));
     spy(spyOn(API.settings, 'media').mockResolvedValue({ moviesPath: '', showsPath: '' }));
     spy(spyOn(API.qbittorrent, 'status').mockResolvedValue({ configured: false }));
-    spy(spyOn(API.settings, 'apiKey').mockResolvedValue({ apiKey: 'arrgo-key' }));
+    spy(spyOn(API.settings, 'regenerateApiKey').mockResolvedValue({ apiKey: 'arrgo-key' } as never));
     spy(spyOn(API.settings, 'completeSetup').mockResolvedValue(undefined));
 }
 

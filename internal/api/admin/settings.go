@@ -5,31 +5,93 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/theoneandonlyenx/arrgo/internal/apikeys"
 	"github.com/theoneandonlyenx/arrgo/internal/movies"
 	"github.com/theoneandonlyenx/arrgo/internal/settings"
 	"github.com/theoneandonlyenx/arrgo/internal/tmdb"
 )
 
+// handleGetAPIKey keeps the old route, now returning key metadata only.
 func (h *Handler) handleGetAPIKey(w http.ResponseWriter, r *http.Request) {
-	apiKey, err := h.settingsService.GetAPIKey()
-	if err != nil {
-		http.Error(w, "Failed to get API key", http.StatusInternalServerError)
-		return
-	}
-
-	renderJSON(w, map[string]string{"apiKey": apiKey})
+	h.handleListAPIKeys(w, r)
 }
 
+func (h *Handler) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
+	if h.apiKeys == nil {
+		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	keys, err := h.apiKeys.List(r.Context())
+	if err != nil {
+		http.Error(w, "Failed to list API keys", http.StatusInternalServerError)
+		return
+	}
+	renderJSON(w, map[string]any{"apiKeys": keys})
+}
+
+func (h *Handler) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
+	if h.apiKeys == nil {
+		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Name   string          `json:"name"`
+		Scopes []apikeys.Scope `json:"scopes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "Invalid API key", http.StatusBadRequest)
+		return
+	}
+	apiKey, key, err := h.apiKeys.Create(r.Context(), body.Name, body.Scopes)
+	if errors.Is(err, apikeys.ErrInvalidScope) {
+		http.Error(w, "Choose at least one valid scope", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Failed to create API key", http.StatusInternalServerError)
+		return
+	}
+	renderJSON(w, map[string]any{"apiKey": apiKey, "key": key})
+}
+
+func (h *Handler) handleRevokeAPIKey(w http.ResponseWriter, r *http.Request) {
+	if h.apiKeys == nil {
+		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid API key", http.StatusBadRequest)
+		return
+	}
+	if err := h.apiKeys.Revoke(r.Context(), id); errors.Is(err, apikeys.ErrKeyNotFound) {
+		http.Error(w, "API key not found", http.StatusNotFound)
+		return
+	} else if err != nil {
+		http.Error(w, "Failed to revoke API key", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleRegenerateAPIKey rotates the migrated Seerr key, or creates one on a
+// fresh install, and returns the new plaintext exactly once.
 func (h *Handler) handleRegenerateAPIKey(w http.ResponseWriter, r *http.Request) {
-	apiKey, err := h.settingsService.RegenerateAPIKey()
+	if h.apiKeys == nil {
+		http.Error(w, "API keys are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	apiKey, key, err := h.apiKeys.Rotate(r.Context(), apikeys.LegacyName, apikeys.LegacyScopes)
 	if err != nil {
 		http.Error(w, "Failed to regenerate API key", http.StatusInternalServerError)
 		return
 	}
-
-	renderJSON(w, map[string]string{"apiKey": apiKey})
+	renderJSON(w, map[string]any{"apiKey": apiKey, "key": key})
 }
 
 func (h *Handler) handleGetMediaSettings(w http.ResponseWriter, r *http.Request) {

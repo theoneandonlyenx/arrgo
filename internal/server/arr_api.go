@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/api/intake"
 	"github.com/theoneandonlyenx/arrgo/internal/api/radarr"
 	"github.com/theoneandonlyenx/arrgo/internal/api/sonarr"
+	"github.com/theoneandonlyenx/arrgo/internal/apikeys"
 	"github.com/theoneandonlyenx/arrgo/internal/exclusions"
 	"github.com/theoneandonlyenx/arrgo/internal/fulfillment"
 	"github.com/theoneandonlyenx/arrgo/internal/library"
@@ -46,18 +46,9 @@ func normalizeArrPath(next http.Handler) http.Handler {
 }
 
 func (s *Server) mountArrAPIs() {
-	liveKey := func() string {
-		key, err := s.settingsService.GetAPIKey()
-		if err != nil {
-			log.Printf("Warning: Failed to get API key: %v", err)
-			return ""
-		}
-		return key
-	}
 	services := s.arrServices()
 
 	radarrCfg := &radarr.Config{
-		LiveAPIKey:     liveKey,
 		LiveMoviesPath: func() string { return s.cfg.MediaPaths().MoviesPath },
 	}
 	if s.rootFolders != nil {
@@ -87,10 +78,10 @@ func (s *Server) mountArrAPIs() {
 	sonarrAPI.RegisterRoutes(sonarrRoutes)
 	sonarr.RegisterIntakeRoutes(sonarrRoutes, intakeDeps)
 
-	mount := func(root string, pick func(*http.Request) http.Handler) {
+	mount := func(root string, pick func(*http.Request) http.Handler, scope func(*http.Request) apikeys.Scope) {
 		s.router.Route(root, func(r chi.Router) {
 			r.Use(s.DBLogger("PublicAPI"))
-			r.Use(publicAPIKeyMiddleware(liveKey))
+			r.Use(s.apiKeyMiddleware(scope))
 			r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				http.StripPrefix(root, pick(req)).ServeHTTP(w, req)
 			}))
@@ -103,9 +94,32 @@ func (s *Server) mountArrAPIs() {
 			return sonarrRoutes
 		}
 		return radarrRoutes
+	}, func(req *http.Request) apikeys.Scope {
+		if isPushPath(req.URL.Path) {
+			return apikeys.ScopePush
+		}
+		if isSonarrHost(req.Host) {
+			return apikeys.ScopeSonarr
+		}
+		return apikeys.ScopeRadarr
 	})
-	mount("/radarr/api/v3", func(*http.Request) http.Handler { return radarrRoutes })
-	mount("/sonarr/api/v3", func(*http.Request) http.Handler { return sonarrRoutes })
+	mount("/radarr/api/v3", func(*http.Request) http.Handler { return radarrRoutes }, func(req *http.Request) apikeys.Scope {
+		if isPushPath(req.URL.Path) {
+			return apikeys.ScopePush
+		}
+		return apikeys.ScopeRadarr
+	})
+	mount("/sonarr/api/v3", func(*http.Request) http.Handler { return sonarrRoutes }, func(req *http.Request) apikeys.Scope {
+		if isPushPath(req.URL.Path) {
+			return apikeys.ScopePush
+		}
+		return apikeys.ScopeSonarr
+	})
+}
+
+// isPushPath reports whether the request targets autobrr's release push endpoint.
+func isPushPath(path string) bool {
+	return strings.HasSuffix(strings.TrimRight(strings.ToLower(path), "/"), "/release/push")
 }
 
 func (s *Server) arrServices() arrcommon.Services {
@@ -123,11 +137,8 @@ func (s *Server) arrServices() arrcommon.Services {
 }
 
 func (s *Server) arrHostInfo() arrcommon.HostInfo {
-	info := arrcommon.HostInfo{BindAddress: s.cfg.Server.Host, Port: s.cfg.Server.Port, ShowsPath: s.cfg.MediaPaths().ShowsPath}
-	if key, err := s.settingsService.GetAPIKey(); err == nil {
-		info.APIKey = key
-	}
-	return info
+	// No stored key exists to echo back; clients configure their own key.
+	return arrcommon.HostInfo{BindAddress: s.cfg.Server.Host, Port: s.cfg.Server.Port, ShowsPath: s.cfg.MediaPaths().ShowsPath}
 }
 
 const healthWiki = "https://wiki.servarr.com/radarr/system#health"

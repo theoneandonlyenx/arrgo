@@ -54,7 +54,6 @@ func setupPublicTestAPI(t *testing.T, dl ...downloader.Client) (*Handler, *movie
 	movieSvc := movies.NewService(db, cfg, d, nil, qualitySvc, nil, nil, nil)
 
 	publicCfg := &Config{
-		APIKey:     "test-api-key",
 		MoviesPath: cfg.Media.MoviesPath,
 	}
 
@@ -66,9 +65,6 @@ func setupPublicRouter(api *Handler) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.Header.Get("X-Api-Key") == "" {
-				req.Header.Set("X-Api-Key", api.config.APIKey)
-			}
 			req.URL.Path = arrcommon.CanonicalPath(req.URL.Path)
 			next.ServeHTTP(w, req)
 		})
@@ -96,7 +92,7 @@ func setupLinkedMovieAPI(t *testing.T, dl downloader.Client) (*Handler, *movies.
 	if err := movieSvc.ConfigureFulfillment(engine, scheduler, noopMovieSearch{}, clock); err != nil {
 		t.Fatalf("configure fulfillment: %v", err)
 	}
-	api := New(&Config{APIKey: "test-api-key", MoviesPath: cfg.Media.MoviesPath}, movieSvc, qualitySvc)
+	api := New(&Config{MoviesPath: cfg.Media.MoviesPath}, movieSvc, qualitySvc)
 	return api, movieSvc, db, fulfillRepo
 }
 
@@ -797,70 +793,6 @@ func TestPublicAPI_Command_ValidatesAllMovieIDsBeforeSearch(t *testing.T) {
 	}
 }
 
-func TestPublicAPI_APIKeyMiddleware(t *testing.T) {
-	db := newTestDB(t)
-	defer db.Close()
-
-	cfg := &config.Config{
-		Media: config.MediaConfig{
-			MoviesPath: "/media/movies",
-		},
-	}
-
-	movieSvc := movies.NewService(db, cfg, nil, nil, nil, nil, nil, nil)
-
-	publicCfg := &Config{
-		APIKey:     "secret-api-key",
-		MoviesPath: cfg.Media.MoviesPath,
-	}
-
-	api := New(publicCfg, movieSvc, nil)
-	router := chi.NewRouter()
-	api.RegisterRoutes(router)
-
-	t.Run("No API key", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/system/status", nil)
-		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusUnauthorized {
-			t.Errorf("Expected status 401, got %d", rr.Code)
-		}
-	})
-
-	t.Run("Wrong API key", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/system/status", nil)
-		req.Header.Set("X-Api-Key", "wrong-key")
-		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusUnauthorized {
-			t.Errorf("Expected status 401, got %d", rr.Code)
-		}
-	})
-
-	t.Run("Correct API key in header", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/system/status", nil)
-		req.Header.Set("X-Api-Key", "secret-api-key")
-		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusOK {
-			t.Errorf("Expected status 200, got %d", rr.Code)
-		}
-	})
-
-	t.Run("Correct API key in query param", func(t *testing.T) {
-		req, _ := http.NewRequest("GET", "/system/status?apikey=secret-api-key", nil)
-		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusOK {
-			t.Errorf("Expected status 200, got %d", rr.Code)
-		}
-	})
-}
-
 func itoa(i int) string {
 	return strconv.Itoa(i)
 }
@@ -876,7 +808,7 @@ func TestPublicAPI_LookupNoResultsIsEmptyArray(t *testing.T) {
 	defer db.Close()
 	cfg := &config.Config{Media: config.MediaConfig{MoviesPath: "/media/movies"}}
 	movieSvc := movies.NewService(db, cfg, nil, tc, nil, nil, nil, nil)
-	router := setupPublicRouter(New(&Config{APIKey: "test-api-key", MoviesPath: "/media/movies"}, movieSvc, nil))
+	router := setupPublicRouter(New(&Config{MoviesPath: "/media/movies"}, movieSvc, nil))
 	req, _ := http.NewRequest("GET", "/movie/lookup?term=nothing", nil)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)

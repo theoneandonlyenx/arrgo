@@ -2,9 +2,6 @@ package radarr
 
 import (
 	"context"
-	"crypto/subtle"
-	"encoding/json"
-	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -26,9 +23,6 @@ type Handler struct {
 }
 
 type Config struct {
-	APIKey string
-	// LiveAPIKey, when set, wins over APIKey so a regenerated key applies at once.
-	LiveAPIKey func() string
 	MoviesPath string
 	// LiveMoviesPath, when set, wins over MoviesPath so a folder changed in Settings applies without a restart.
 	LiveMoviesPath func() string
@@ -71,10 +65,9 @@ func New(cfg *Config, movieSvc *movies.Service, qualitySvc *quality.Service) *Ha
 // SetServices must be called before the routes serve requests.
 func (h *Handler) SetServices(services arrcommon.Services) { h.services = services }
 
-// RegisterRoutes mounts the API-key middleware before any route, which chi requires.
+// RegisterRoutes adds no authentication: the server wraps these routes in its
+// scoped API-key middleware.
 func (h *Handler) RegisterRoutes(r chi.Router) {
-	r.Use(h.apiKeyMiddleware)
-
 	// The server lowercases /api/v3 paths and trims a trailing slash, as ASP.NET routing
 	// tolerates both, so every route here is lowercase.
 	r.Get("/system/status", h.handleSystemStatus)
@@ -136,27 +129,4 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Get("/history/movie", h.handleMovieHistory)
 
 	registerCustomFormats(r, h.qualityService)
-}
-
-// apiKeyMiddleware accepts only the API key, never a session: the web UI uses /api/admin.
-func (h *Handler) apiKeyMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		apiKey := r.Header.Get("X-Api-Key")
-		if apiKey == "" {
-			apiKey = r.URL.Query().Get("apikey")
-		}
-
-		want := h.config.APIKey
-		if h.config.LiveAPIKey != nil {
-			want = h.config.LiveAPIKey()
-		}
-		if want == "" || subtle.ConstantTimeCompare([]byte(apiKey), []byte(want)) != 1 {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized - API key required"})
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
 }
