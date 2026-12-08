@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/library"
 	"github.com/theoneandonlyenx/arrgo/internal/libraryimport"
 	"github.com/theoneandonlyenx/arrgo/internal/logger"
+	"github.com/theoneandonlyenx/arrgo/internal/migration"
 	"github.com/theoneandonlyenx/arrgo/internal/movies"
 	"github.com/theoneandonlyenx/arrgo/internal/naming/resolver"
 	"github.com/theoneandonlyenx/arrgo/internal/notifications"
@@ -292,6 +294,24 @@ func main() {
 	if err := libraryImportSvc.Register(workSched); err != nil {
 		log.Fatalf("Failed to register library import: %v", err)
 	}
+	migrationSvc := migration.NewService(migration.ServiceDeps{
+		DB:            db.DB,
+		Repository:    migration.NewRepository(db.DB),
+		LibraryImport: libraryImportSvc,
+		Fulfillment:   fulfillmentRepo,
+		Indexers:      managedIndexers,
+		Movies:        movieSvc,
+		Shows:         showSvc,
+		TMDb:          tmdbClient,
+		ReconnectDownloader: func(context.Context) error {
+			return admin.ConnectDownloader(fulfillmentRepo, qbittorrent)
+		},
+		TempBaseDir: filepath.Dir(cfg.Database.Path),
+	})
+	if err := migrationSvc.CleanupTempDirs(); err != nil {
+		log.Printf("WARNING: could not clean stale migration temp dirs: %v", err)
+	}
+	workSched.RegisterHandler(fulfillment.WorkKindMigrationApply, migrationSvc.ProcessMigrationApplyWork)
 	startFulfillmentRuntime(workSched, reconciler)
 	if showSvc != nil {
 		if err := showSvc.Backfill(context.Background()); err != nil {
@@ -330,6 +350,7 @@ func main() {
 	}
 	layoutRoots = srv.RootFolders()
 	srv.SetSubtitles(subSvc)
+	srv.SetMigration(migrationSvc)
 	if roots := srv.RootFolders(); roots != nil {
 		settingsSvc.OnChange(func(key, _ string) {
 			if key == settings.KeyMoviesPath || key == settings.KeyShowsPath {
