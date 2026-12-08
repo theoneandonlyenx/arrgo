@@ -1,0 +1,60 @@
+# VPN for the download client. qBittorrent runs inside gluetun's network, so
+# torrent traffic leaves only through the VPN. gluetun's firewall (its kill
+# switch) is left on: if the VPN drops, qBittorrent has no connection at all.
+# ArrGo still reaches qBittorrent at http://qbittorrent:8080 through the
+# network alias below. Set the VPN_* values in .env (see .env.example).
+# Needs Docker Compose 2.24.4 or newer (for !reset).
+services:
+  gluetun:
+    image: qmcgaw/gluetun:${GLUETUN_VERSION:-v3.41.3}
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      VPN_SERVICE_PROVIDER: ${VPN_SERVICE_PROVIDER:?set VPN_SERVICE_PROVIDER in .env}
+      VPN_TYPE: ${VPN_TYPE:-wireguard}
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:-}
+      WIREGUARD_ADDRESSES: ${WIREGUARD_ADDRESSES:-}
+      OPENVPN_USER: ${OPENVPN_USER:-}
+      OPENVPN_PASSWORD: ${OPENVPN_PASSWORD:-}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      # Port forwarding (Private Internet Access, ProtonVPN, Perfect Privacy,
+      # PrivateVPN). When on, qBittorrent's listen port follows the forwarded
+      # port. This needs "Bypass authentication for clients on localhost"
+      # ticked in qBittorrent's Web UI options.
+      VPN_PORT_FORWARDING: ${VPN_PORT_FORWARDING:-off}
+      VPN_PORT_FORWARDING_UP_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+      # qBittorrent needs the port set again after a reconnect.
+      VPN_PORT_FORWARDING_DOWN_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+      # Optional HTTP proxy on port 8888, reachable inside the stack only.
+      HTTPPROXY: ${GLUETUN_HTTPPROXY:-off}
+    volumes:
+      - ${CONFIG_DIR:-./data}/gluetun:/gluetun
+    # qBittorrent's ports are published here, since it shares this network.
+    ports:
+      - "${QBT_WEBUI_PORT:-8080}:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    networks:
+      default:
+        aliases: [qbittorrent]
+
+  qbittorrent:
+    network_mode: "service:gluetun"
+    ports: !reset []
+    networks: !reset
+    depends_on:
+      gluetun:
+        condition: service_healthy
+
+  arrgo:
+    environment:
+      # Empty unless you set ARRGO_HTTP_PROXY=http://gluetun:8888 in .env.
+      HTTP_PROXY: ${ARRGO_HTTP_PROXY:-}
+      HTTPS_PROXY: ${ARRGO_HTTP_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,qbittorrent,gluetun,jellyfin,seerr

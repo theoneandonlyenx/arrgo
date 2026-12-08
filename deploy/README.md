@@ -93,6 +93,44 @@ COMPOSE_FILE=compose.yaml:apps/jellyfin.yaml:apps/seerr.yaml
 - **Seerr** is at `http://<host>:5055`. Connect it to ArrGo as described under
   [Start](#start).
 
+## VPN for the download client (optional)
+
+`apps/vpn.yaml` runs qBittorrent behind [gluetun](https://github.com/qdm12/gluetun),
+so torrent traffic only goes through your VPN. ArrGo still reaches it at
+`http://qbittorrent:8080`. It needs Docker Compose 2.24.4 or newer.
+
+1. Add it to `COMPOSE_FILE` in `.env`, e.g.
+   `COMPOSE_FILE=compose.yaml:apps/vpn.yaml`.
+2. Fill in the VPN block of `.env.example` in your `.env`: the provider, and
+   either a WireGuard key and address or an OpenVPN user and password. The
+   [gluetun wiki](https://github.com/qdm12/gluetun-wiki) lists each
+   provider's settings.
+3. Run `docker compose up -d`.
+
+Check it works. This should print the VPN's IP, not yours:
+
+```bash
+docker compose exec qbittorrent wget -qO- https://ipinfo.io/ip
+```
+
+**Kill switch.** gluetun's firewall stays on. If the VPN drops, qBittorrent
+loses its connection instead of falling back to your own. The WebUI port
+stays reachable from your network.
+
+**Port forwarding.** For providers that support it (Private Internet Access,
+ProtonVPN, Perfect Privacy, PrivateVPN), set `VPN_PORT_FORWARDING=on`.
+gluetun then sets qBittorrent's listen port to the forwarded port through
+its WebUI API. This needs "Bypass authentication for clients on localhost"
+ticked in qBittorrent's WebUI options. Other providers don't forward ports,
+which can slow torrents with few peers.
+
+**Indexer searches (optional).** ArrGo's own searches do not use the VPN by
+default. To route them through it, set `GLUETUN_HTTPPROXY=on` and
+`ARRGO_HTTP_PROXY=http://gluetun:8888` in `.env`. ArrGo's HTTP clients read
+the standard proxy variables. Traffic to qBittorrent, Jellyfin and Seerr
+skips the proxy. The proxy is not published on the host. This is not a kill
+switch: if the proxy is down, searches fail.
+
 ## Remote access (optional)
 
 The compose file publishes ArrGo and the qBittorrent WebUI on your local

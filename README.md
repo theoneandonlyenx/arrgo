@@ -99,7 +99,7 @@ admin account, checks your TMDb key, confirms the media folders and connects
 qBittorrent (running on <http://localhost:8080>).
 [deploy/README.md](deploy/README.md) covers pointing your media server at the
 library and adding ArrGo to Seerr. Optional add-ons run Jellyfin and Seerr
-in the same stack, and give you remote access through Tailscale, Cloudflare
+in the same stack, put qBittorrent behind a VPN, and give you remote access through Tailscale, Cloudflare
 Tunnel or Localtonet. Any other tunnel or proxy plugs in the same way.
 
 ### Prebuilt image or binary
