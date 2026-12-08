@@ -62,6 +62,13 @@ export function renderUndoReport(report: UndoReport): TemplateResult {
                 <div class="stat-box"><span class="stat-num">${report.totalKeptInUse}</span> <span class="stat-lbl">Kept (in use)</span></div>
                 <div class="stat-box"><span class="stat-num">${report.totalAlreadyGone}</span> <span class="stat-lbl">Already deleted</span></div>
             </div>
+            ${(report.warnings ?? []).length > 0 ? html`
+                <ul class="item-list" role="alert">
+                    ${(report.warnings ?? []).map(w => html`
+                        <li class="item-row"><span class="hint">${w}</span></li>
+                    `)}
+                </ul>
+            ` : nothing}
             ${entries.length > 0 ? html`
                 <div class="cat-counts">
                     <span class="eyebrow">Per entity breakdown</span>

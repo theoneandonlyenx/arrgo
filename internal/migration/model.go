@@ -824,4 +824,5 @@ type UndoReport struct {
 	TotalKeptInUse     int                         `json:"totalKeptInUse"`
 	TotalAlreadyGone   int                         `json:"totalAlreadyGone"`
 	ByEntity           map[string]UndoEntityCounts `json:"byEntity"`
+	Warnings           []string                    `json:"warnings,omitempty"`
 }

@@ -513,6 +513,16 @@ func (s *Service) Apply(ctx context.Context, sel Selection) (*Batch, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Re-check inside BEGIN IMMEDIATE: the write lock serializes concurrent
+	// Apply calls, so neither can pass the guard between check and insert.
+	applying, err = s.repo.HasApplyingBatchTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if applying {
+		return nil, fmt.Errorf("apply migration: another migration batch is still applying")
+	}
+
 	batch, err := s.repo.CreateBatchTx(ctx, tx, &Batch{
 		State:       BatchStatePending,
 		SnapshotIDs: append([]int64(nil), sel.SnapshotIDs...),

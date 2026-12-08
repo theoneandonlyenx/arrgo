@@ -12,7 +12,16 @@ import (
 // BEGIN IMMEDIATE transaction. Files, verified media, imported media, and titles
 // that own verified media are never removed.
 func (s *Service) undoBatch(ctx context.Context, id int64) (*UndoReport, error) {
-	batch, err := s.repo.GetBatch(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("undo batch %d: begin transaction: %w", id, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Read and validate state inside the transaction: BEGIN IMMEDIATE holds the
+	// write lock, so a concurrent Apply cannot flip the batch to applying between
+	// this check and the undo writes.
+	batch, err := s.repo.GetBatchTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -22,12 +31,6 @@ func (s *Service) undoBatch(ctx context.Context, id int64) (*UndoReport, error) 
 	case BatchStateUndone:
 		return nil, fmt.Errorf("undo batch %d: batch is already undone", id)
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("undo batch %d: begin transaction: %w", id, err)
-	}
-	defer func() { _ = tx.Rollback() }()
 
 	rows, err := s.repo.ListBatchRowsTx(ctx, tx, id)
 	if err != nil {
@@ -105,7 +108,7 @@ func (s *Service) undoRow(ctx context.Context, tx *sql.Tx, report *UndoReport, r
 
 	switch row.Action {
 	case BatchRowActionUpdated:
-		if err := s.restorePreviousState(ctx, tx, row); err != nil {
+		if err := s.restorePreviousState(ctx, tx, report, row); err != nil {
 			return err
 		}
 		keep(string(row.EntityKind), func(c *UndoEntityCounts) { c.Restored++ })
@@ -122,7 +125,7 @@ func (s *Service) undoRow(ctx context.Context, tx *sql.Tx, report *UndoReport, r
 	return nil
 }
 
-func (s *Service) restorePreviousState(ctx context.Context, tx *sql.Tx, row BatchRow) error {
+func (s *Service) restorePreviousState(ctx context.Context, tx *sql.Tx, report *UndoReport, row BatchRow) error {
 	switch row.EntityKind {
 	case EntityNaming:
 		value := row.PreviousState
@@ -141,16 +144,25 @@ func (s *Service) restorePreviousState(ctx context.Context, tx *sql.Tx, row Batc
 			Host       string `json:"host"`
 			Username   string `json:"username"`
 			Enabled    bool   `json:"enabled"`
+			HadAPIKey  bool   `json:"hadApiKey,omitempty"`
 		}
 		if stringsTrimmed(row.PreviousState) != "" {
 			if err := json.Unmarshal([]byte(row.PreviousState), &previous); err != nil {
 				return fmt.Errorf("undo download client: decode previous state: %w", err)
 			}
 		}
+		// The previous credential was never stored in undo metadata, so a client
+		// that had one stays paused until the operator re-enters it.
+		enabled := previous.Enabled
+		if previous.HadAPIKey {
+			enabled = false
+			report.Warnings = append(report.Warnings,
+				"The previous download client had a credential that undo metadata never stores; it was restored paused. Re-enter its API key or password and enable it again.")
+		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE qbittorrent_connection SET client_type = ?, host = ?, username = ?, enabled = ?,
 			 revision = revision + 1, updated_at = ? WHERE id = 1`,
-			previous.ClientType, previous.Host, previous.Username, previous.Enabled,
+			previous.ClientType, previous.Host, previous.Username, enabled,
 			s.now().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("undo download client: restore: %w", err)
 		}

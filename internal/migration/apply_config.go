@@ -954,11 +954,11 @@ func (s *Service) applyConfigTx(ctx context.Context, tx *sql.Tx, batchID int64, 
 		break
 	default:
 		var previous string
-		var existingType, existingHost, existingUsername string
+		var existingType, existingHost, existingUsername, existingAPIKey string
 		var existingEnabled bool
 		err := tx.QueryRowContext(ctx,
-			`SELECT client_type, host, username, enabled FROM qbittorrent_connection WHERE id = 1`,
-		).Scan(&existingType, &existingHost, &existingUsername, &existingEnabled)
+			`SELECT client_type, host, username, api_key, enabled FROM qbittorrent_connection WHERE id = 1`,
+		).Scan(&existingType, &existingHost, &existingUsername, &existingAPIKey, &existingEnabled)
 		switch {
 		case err == nil:
 			prev := struct {
@@ -966,7 +966,8 @@ func (s *Service) applyConfigTx(ctx context.Context, tx *sql.Tx, batchID int64, 
 				Host       string `json:"host"`
 				Username   string `json:"username"`
 				Enabled    bool   `json:"enabled"`
-			}{existingType, existingHost, existingUsername, existingEnabled}
+				HadAPIKey  bool   `json:"hadApiKey,omitempty"`
+			}{existingType, existingHost, existingUsername, existingEnabled, existingAPIKey != ""}
 			encoded, _ := json.Marshal(prev)
 			previous = string(encoded)
 			if _, err := tx.ExecContext(ctx,

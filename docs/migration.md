@@ -102,6 +102,9 @@ deep link to the matching settings page.
 - Undo never deletes media files or verified media records. Titles that own
   verified media are kept as `keptProtectedMedia`, and profiles, root folders
   and custom formats still referenced by them are kept as `keptInUse`.
+- Undoing an overwritten download client restores its type, host and username.
+  If it had a stored `api_key`, it stays paused until you re-enter that
+  credential, because undo metadata never stores secrets.
 
 ## Known omissions
 

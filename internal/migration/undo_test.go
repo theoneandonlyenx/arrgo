@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,6 +251,65 @@ func TestUndoRestoresUpdatedNamingAndDownloadClient(t *testing.T) {
 	}
 	if restoredHost != "old-qbit.lan:8080" || restoredUser != "olduser" || !restoredEnabled {
 		t.Fatalf("download client was not restored: %s %s %v", restoredHost, restoredUser, restoredEnabled)
+	}
+}
+
+func TestUndoRestoresCredentialedDownloadClientPaused(t *testing.T) {
+	ctx := context.Background()
+	env := newMigrationTestEnv(t)
+	const existingSecret = "EXISTING_SECRET"
+	if _, err := env.db.DB.Exec(`INSERT INTO qbittorrent_connection (id, client_type, host, username, api_key, enabled, revision, updated_at) VALUES (1, 'qbittorrent', 'old-qbit.lan:8080', 'olduser', ?, 1, 1, ?)`, existingSecret, env.clock.Now().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshotIDs := captureAllFixtures(t, env)
+	preview, err := env.svc.Preview(ctx, snapshotIDs, standardMappings(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := env.svc.Apply(ctx, Selection{
+		SnapshotIDs:               snapshotIDs,
+		SelectedDownloadClientKey: firstDownloadClientKey(t, preview),
+		OverwriteExistingClient:   true,
+	})
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if batch.State != BatchStateCompleted {
+		t.Fatalf("batch state = %q, want completed", batch.State)
+	}
+
+	var previousState string
+	if err := env.db.DB.QueryRow(`SELECT previous_state FROM migration_batch_rows WHERE entity_kind = 'download_client' AND action = 'updated'`).Scan(&previousState); err != nil {
+		t.Fatal(err)
+	}
+	if err := AssertNoSecrets(previousState, existingSecret); err != nil {
+		t.Fatalf("previous_state leaked the prior credential: %v", err)
+	}
+	if !strings.Contains(previousState, `"hadApiKey":true`) {
+		t.Fatalf("previous_state did not record hadApiKey: %s", previousState)
+	}
+
+	report, err := env.svc.UndoBatch(ctx, batch.ID)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	var clientType, host, username, apiKey string
+	var enabled bool
+	if err := env.db.DB.QueryRow(`SELECT client_type, host, username, api_key, enabled FROM qbittorrent_connection WHERE id = 1`).Scan(&clientType, &host, &username, &apiKey, &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if clientType != "qbittorrent" || host != "old-qbit.lan:8080" || username != "olduser" {
+		t.Fatalf("download client not restored: type=%q host=%q user=%q", clientType, host, username)
+	}
+	if enabled {
+		t.Fatal("undo re-enabled a download client whose credential was not stored")
+	}
+	if apiKey != "" {
+		t.Fatalf("undo restored an api_key it never stored: %q", apiKey)
+	}
+	if len(report.Warnings) == 0 || !strings.Contains(strings.ToLower(strings.Join(report.Warnings, " ")), "re-enter") {
+		t.Fatalf("undo report does not explain credential re-entry: %+v", report.Warnings)
 	}
 }
 

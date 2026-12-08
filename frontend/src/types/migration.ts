@@ -602,6 +602,7 @@ export interface UndoReport {
     totalKeptInUse: number;
     totalAlreadyGone: number;
     byEntity: Record<string, UndoEntityCounts>;
+    warnings?: string[];
 }
 
 export interface MigrationAPI {
