@@ -20,6 +20,7 @@ const (
 	WorkKindDownloaderTrackerSync  = "downloader.tracker_sync"
 	WorkKindSubtitleProviderHealth = "subtitles.provider_health"
 	WorkKindSubtitleEvaluate       = "subtitles.evaluate"
+	WorkKindMigrationApply         = "migration.apply"
 )
 
 // WorkKindShowsWatchOrderScheduling is the global recurring job that maps the
@@ -102,7 +103,7 @@ func (r *Repository) CreateWorkItem(w *WorkItem) error {
 
 // CreateGlobalWorkItem creates a zero-intent item for an allowlisted system work kind.
 func (r *Repository) CreateGlobalWorkItem(w *WorkItem) error {
-	if w.IntentID != SystemWorkIntentID || (w.Kind != WorkKindDownloaderReconcile && w.Kind != WorkKindLibraryScan && w.Kind != WorkKindSeerrReconcile && w.Kind != WorkKindDownloaderTrackerSync && w.Kind != WorkKindShowsWatchOrderScheduling && w.Kind != WorkKindSubtitleProviderHealth && w.Kind != WorkKindUpgradeSearch) {
+	if w.IntentID != SystemWorkIntentID || (w.Kind != WorkKindDownloaderReconcile && w.Kind != WorkKindLibraryScan && w.Kind != WorkKindSeerrReconcile && w.Kind != WorkKindDownloaderTrackerSync && w.Kind != WorkKindShowsWatchOrderScheduling && w.Kind != WorkKindSubtitleProviderHealth && w.Kind != WorkKindUpgradeSearch && w.Kind != WorkKindMigrationApply) {
 		return fmt.Errorf("create global work item: unsupported kind %q with intent ID %d", w.Kind, SystemWorkIntentID)
 	}
 	return r.createWorkItem(w)

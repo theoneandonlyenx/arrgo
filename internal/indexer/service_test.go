@@ -13,6 +13,7 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/config"
 	"github.com/theoneandonlyenx/arrgo/internal/database"
 	"github.com/theoneandonlyenx/arrgo/internal/indexer"
+	"github.com/theoneandonlyenx/arrgo/internal/indexer/scrapers"
 )
 
 type serviceClock struct {
@@ -1083,5 +1084,136 @@ func TestServiceLeavesARateLimitedIndexerAloneForACooldown(t *testing.T) {
 	search("third")
 	if busyCalls() != 2 {
 		t.Fatalf("indexer not contacted again after its cooldown: %d calls", busyCalls())
+	}
+}
+
+func TestServiceAllowsPausedBlankSecretIndexersAndRejectsEnablingWithoutCredentials(t *testing.T) {
+	ctx := context.Background()
+	repo := newTestRepository(t)
+	activeAdapter := &serviceAdapter{
+		descriptor: indexer.Descriptor{Kind: "active", Categories: []string{indexer.CategoryMovies}},
+		search: func(context.Context, string, indexer.SearchOptions) ([]indexer.Torrent, error) {
+			return []indexer.Torrent{{Name: "Active release", Source: "active", Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}}, nil
+		},
+	}
+	cookieAdapter := &serviceAdapter{
+		descriptor: indexer.Descriptor{Kind: "cookie_kind", Categories: []string{indexer.CategoryMovies}, SupportsCookie: true},
+		search: func(context.Context, string, indexer.SearchOptions) ([]indexer.Torrent, error) {
+			return []indexer.Torrent{{Name: "Cookie release", Source: "cookie_kind", Magnet: "magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98"}}, nil
+		},
+	}
+	registry := indexer.NewRegistry(map[string]indexer.Factory{
+		"active":  func(indexer.Configuration) (indexer.Indexer, error) { return activeAdapter, nil },
+		"torznab": scrapers.NewTorznab,
+		"cookie_kind": func(c indexer.Configuration) (indexer.Indexer, error) {
+			if c.Cookie == "" {
+				return nil, &indexer.Error{Kind: indexer.ErrKindInvalidConfiguration, Op: "build", Msg: "cookie required"}
+			}
+			return cookieAdapter, nil
+		},
+	})
+	clock := newServiceClock()
+	service := indexer.NewService(repo, registry, clock)
+
+	if _, err := service.CreateConfiguration(ctx, indexer.Configuration{
+		Kind: "active", Name: "Active", BaseURL: "https://active.example", Enabled: true, RateLimit: time.Millisecond, Timeout: time.Second,
+	}); err != nil {
+		t.Fatalf("create active indexer: %v", err)
+	}
+
+	// Enabled Torznab without API key must still be rejected.
+	if _, err := service.CreateConfiguration(ctx, indexer.Configuration{
+		Kind: "torznab", Name: "Bad Enabled Torznab", BaseURL: "https://prowlarr.example/1/api", Enabled: true, RateLimit: time.Millisecond, Timeout: time.Second,
+	}); err == nil {
+		t.Fatal("creating enabled torznab with blank api key succeeded")
+	}
+
+	// Paused Torznab with invalid extra credential (cookie) must still be rejected.
+	if _, err := service.CreateConfiguration(ctx, indexer.Configuration{
+		Kind: "torznab", Name: "Bad Paused Torznab Cookie", BaseURL: "https://prowlarr.example/1/api", Cookie: "forbidden=1", Enabled: false, RateLimit: time.Millisecond, Timeout: time.Second,
+	}); err == nil {
+		t.Fatal("creating paused torznab with unsupported cookie succeeded")
+	}
+
+	// Paused Torznab with blank API key succeeds and stays out of live search snapshot.
+	torznabView, err := service.CreateConfiguration(ctx, indexer.Configuration{
+		Kind: "torznab", Name: "Migrated Torznab", BaseURL: "https://prowlarr.example/1/api", Enabled: false, RateLimit: time.Millisecond, Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatalf("create paused blank-secret torznab: %v", err)
+	}
+	if torznabView.Enabled || torznabView.HasAPIKey {
+		t.Fatalf("torznab view = %+v, want paused without api key", torznabView)
+	}
+
+	// Paused cookie-requiring kind with blank Cookie succeeds.
+	cookieView, err := service.CreateConfiguration(ctx, indexer.Configuration{
+		Kind: "cookie_kind", Name: "Migrated Cookie", BaseURL: "https://private.example", Enabled: false, RateLimit: time.Millisecond, Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatalf("create paused blank-secret cookie indexer: %v", err)
+	}
+	if cookieView.Enabled || cookieView.HasCookie {
+		t.Fatalf("cookie view = %+v, want paused without cookie", cookieView)
+	}
+
+	// Updating non-secret metadata while still paused and blank-secret succeeds.
+	torznabCfg, err := repo.GetConfiguration(ctx, torznabView.ID)
+	if err != nil {
+		t.Fatalf("get torznab config: %v", err)
+	}
+	torznabCfg.Name = "Migrated Torznab Renamed"
+	if _, err := service.UpdateConfiguration(ctx, torznabCfg); err != nil {
+		t.Fatalf("update paused blank-secret torznab: %v", err)
+	}
+
+	// Reload succeeds with paused blank-secret rows present in DB, and only Active is searched.
+	if err := service.Reload(ctx); err != nil {
+		t.Fatalf("Reload with paused blank-secret rows: %v", err)
+	}
+	results, outcomes, err := service.SearchAll(ctx, "movie", indexer.SearchOptions{Category: indexer.CategoryMovies})
+	if err != nil || len(outcomes) != 1 || outcomes[0].Name != "Active" || len(results) != 1 {
+		t.Fatalf("search with paused blank-secret rows: results=%#v outcomes=%#v err=%v", results, outcomes, err)
+	}
+
+	// Enabling Torznab without providing API key must be rejected.
+	torznabCfg.Enabled = true
+	if _, err := service.UpdateConfiguration(ctx, torznabCfg); err == nil {
+		t.Fatal("enabling torznab without api key succeeded")
+	}
+
+	// Enabling cookie_kind without providing Cookie must be rejected.
+	cookieCfg, err := repo.GetConfiguration(ctx, cookieView.ID)
+	if err != nil {
+		t.Fatalf("get cookie config: %v", err)
+	}
+	cookieCfg.Enabled = true
+	if _, err := service.UpdateConfiguration(ctx, cookieCfg); err == nil {
+		t.Fatal("enabling cookie indexer without cookie succeeded")
+	}
+
+	// Supplying required credentials and enabling puts the indexer into the live search snapshot.
+	cookieCfg.Cookie = "sid=secret"
+	enabledCookie, err := service.UpdateConfiguration(ctx, cookieCfg)
+	if err != nil {
+		t.Fatalf("enable cookie indexer with credentials: %v", err)
+	}
+	if !enabledCookie.Enabled || !enabledCookie.HasCookie {
+		t.Fatalf("enabled cookie view = %+v, want enabled with cookie", enabledCookie)
+	}
+	clock.Advance(time.Second)
+	results, outcomes, err = service.SearchAll(ctx, "movie", indexer.SearchOptions{Category: indexer.CategoryMovies})
+	if err != nil || len(outcomes) != 2 || len(results) != 2 {
+		t.Fatalf("search after enabling cookie indexer: results=%#v outcomes=%#v err=%v", results, outcomes, err)
+	}
+
+	// Reload still fails if an enabled row in DB lacks required credentials.
+	if _, err := repo.SaveConfiguration(ctx, indexer.Configuration{
+		Kind: "torznab", Name: "DB Enabled No Key", BaseURL: "https://prowlarr.example/2/api", Enabled: true, RateLimit: time.Millisecond, Timeout: time.Second,
+	}); err != nil {
+		t.Fatalf("save enabled blank-secret row directly: %v", err)
+	}
+	if err := service.Reload(ctx); err == nil {
+		t.Fatal("Reload succeeded despite enabled torznab lacking api key")
 	}
 }

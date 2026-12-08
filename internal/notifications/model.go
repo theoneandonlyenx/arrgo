@@ -91,6 +91,7 @@ type Notification struct {
 	Implementation              string          `json:"implementation"`
 	Config                      json.RawMessage `json:"config"`
 	Tags                        string          `json:"tags"`
+	Enabled                     bool            `json:"enabled"`
 	OnGrab                      bool            `json:"onGrab"`
 	OnImport                    bool            `json:"onImport"`
 	OnUpgrade                   bool            `json:"onUpgrade"`
@@ -106,8 +107,11 @@ type Notification struct {
 	OnApplicationUpdate         bool            `json:"onApplicationUpdate"`
 }
 
-// Wants reports whether this channel subscribed to the event.
+// Wants reports whether this channel is enabled and subscribed to the event.
 func (n *Notification) Wants(ev Event) bool {
+	if !n.Enabled {
+		return false
+	}
 	switch ev.Type {
 	case EventTypeGrab:
 		return n.OnGrab
