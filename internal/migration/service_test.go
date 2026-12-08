@@ -346,6 +346,15 @@ func TestMigrationEndToEndCapturePreviewApplyIdempotent(t *testing.T) {
 	if len(finished.Items) != 5 {
 		t.Fatalf("batch items = %d, want 5", len(finished.Items))
 	}
+	// A restart rebuilds the movie and show services, which scan every migrated
+	// row. NULL nullable text columns would make that fail; keep this assertion
+	// next to the import so the regression cannot return.
+	if _, err := env.movies.List(); err != nil {
+		t.Fatalf("list migrated movies: %v", err)
+	}
+	if _, err := env.shows.List(); err != nil {
+		t.Fatalf("list migrated shows: %v", err)
+	}
 
 	// Files were adopted in place, never moved.
 	for path, content := range media {

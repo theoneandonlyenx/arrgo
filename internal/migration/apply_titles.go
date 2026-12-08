@@ -391,9 +391,9 @@ func (s *Service) insertMovie(ctx context.Context, rec MovieRecord, profileID in
 	}
 	_, err := s.db.ExecContext(ctx,
 		`INSERT OR IGNORE INTO movies
-		 (tmdb_id, title, year, monitored, quality_profile_id, root_folder_path, has_file,
+		 (tmdb_id, title, year, overview, poster_path, monitored, quality_profile_id, root_folder_path, has_file,
 		  minimum_availability, imdb_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?)`,
 		rec.TmdbID, rec.Title, rec.Year, rec.Monitored, profileID, rootPath, hasFile,
 		availability, rec.ImdbID)
 	if err != nil {
@@ -410,9 +410,10 @@ func (s *Service) insertShow(ctx context.Context, rec ShowRecord, tmdbID, profil
 	mode := showMonitoringMode(rec)
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO shows
-		 (tmdb_id, tvdb_id, imdb_id, title, year, monitored, quality_profile_id, root_folder_path,
+		 (tmdb_id, tvdb_id, imdb_id, title, year, overview, poster_path, backdrop_path, status, network,
+		  monitored, quality_profile_id, root_folder_path,
 		  watch_order, monitoring_mode, metadata_status, series_type)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'standard', ?, 'legacy', ?)`,
+		 VALUES (?, ?, ?, ?, ?, '', '', '', '', '', ?, ?, ?, 'standard', ?, 'legacy', ?)`,
 		tmdbID, rec.TvdbID, rec.ImdbID, rec.Title, rec.Year, rec.Monitored, profileID,
 		rootPath, string(mode), seriesType)
 	if err != nil {

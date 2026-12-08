@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -14,10 +15,14 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/events"
 	"github.com/theoneandonlyenx/arrgo/internal/fulfillment"
 	"github.com/theoneandonlyenx/arrgo/internal/indexer"
+	"github.com/theoneandonlyenx/arrgo/internal/libraryimport"
+	"github.com/theoneandonlyenx/arrgo/internal/migration"
 	"github.com/theoneandonlyenx/arrgo/internal/movies"
 	"github.com/theoneandonlyenx/arrgo/internal/quality"
 	"github.com/theoneandonlyenx/arrgo/internal/server"
 	"github.com/theoneandonlyenx/arrgo/internal/settings"
+	"github.com/theoneandonlyenx/arrgo/internal/shows"
+	"github.com/theoneandonlyenx/arrgo/internal/tmdb"
 )
 
 // App is the test composition root: it wires config, a file-backed database,
@@ -45,7 +50,11 @@ type App struct {
 	EventMgr     *events.Manager
 	Notifier     *RecordingNotifier
 	MovieSvc     *movies.Service
+	Shows        *shows.Service
 	Settings     *settings.Service
+	Users        *auth.UserService
+	Sessions     *auth.SessionService
+	Migration    *migration.Service
 	Clock        *FakeClock
 	Fulfillment  *fulfillment.Engine
 	Work         *fulfillment.Scheduler
@@ -198,6 +207,7 @@ func (a *App) build() {
 		"bitsearch":       func(indexer.Configuration) (indexer.Indexer, error) { return a.Indexer, nil },
 		"torrentdownload": func(indexer.Configuration) (indexer.Indexer, error) { return a.Indexer, nil },
 		"eztv":            func(indexer.Configuration) (indexer.Indexer, error) { return a.Indexer, nil },
+		"nyaa":            func(indexer.Configuration) (indexer.Indexer, error) { return a.Indexer, nil },
 		"torznab":         func(indexer.Configuration) (indexer.Indexer, error) { return a.Indexer, nil },
 	})
 	managedIndexers := indexer.NewService(indexerRepo, registry, a.Clock)
@@ -310,8 +320,55 @@ func (a *App) build() {
 
 	userSvc := auth.NewUserService(db.DB)
 	sessionSvc := auth.NewSessionService(db.DB)
+	a.Users = userSvc
+	a.Sessions = sessionSvc
+
+	showsPath := filepath.Join(a.Media.Root(), "tv")
+	showSvc := shows.NewService(db, cfg, nil, qualitySvc, nil, nil, nil)
+	a.Shows = showSvc
+	libraryImportSvc, err := libraryimport.New(libraryimport.Deps{
+		DB:         db,
+		Movies:     movieSvc,
+		Shows:      showSvc,
+		Quality:    qualitySvc,
+		Scheduler:  a.Work,
+		Clock:      a.Clock,
+		Extensions: []string{".mkv"},
+		Roots: func() libraryimport.Roots {
+			return libraryimport.Roots{Movies: []string{cfg.Media.MoviesPath}, Shows: []string{showsPath}}
+		},
+	})
+	if err != nil {
+		a.t.Fatalf("failed to create library import service: %v", err)
+	}
+	migrationSvc := migration.NewService(migration.ServiceDeps{
+		DB:            db.DB,
+		Repository:    migration.NewRepository(db.DB),
+		LibraryImport: libraryImportSvc,
+		Fulfillment:   fulfillmentRepo,
+		Indexers:      managedIndexers,
+		Movies:        movieSvc,
+		Shows:         showSvc,
+		TMDb:          migrationTVDBResolver{},
+		TempBaseDir:   filepath.Join(filepath.Dir(a.dbPath), "migration-tmp"),
+		Clock:         a.Clock,
+	})
+	a.Migration = migrationSvc
+	a.Work.RegisterHandler(fulfillment.WorkKindMigrationApply, migrationSvc.ProcessMigrationApplyWork)
 
 	srv := server.NewWithManagedIndexers(cfg, db, idxMgr, managedIndexers, qbtClient, movieSvc, qualitySvc, nil, settingsSvc, userSvc, sessionSvc, a.EventMgr, nil, a.Work, a.Reconciler)
 	srv.SetFulfillmentIntervention(intervention)
+	srv.SetMigration(migrationSvc)
 	a.server = httptest.NewServer(srv.Handler())
+}
+
+// migrationTVDBResolver deterministically maps the TVDB-only Sonarr fixture
+// series to a TMDb ID, mirroring the live TMDb lookup production uses.
+type migrationTVDBResolver struct{}
+
+func (migrationTVDBResolver) FindTVByTVDBID(id int) (*tmdb.TVShowResult, error) {
+	if id != 328724 {
+		return nil, fmt.Errorf("tvdb id %d not found", id)
+	}
+	return &tmdb.TVShowResult{ID: 999001, Name: "TVDB Only Anime"}, nil
 }
