@@ -457,6 +457,11 @@ func (c *RetryController) StartUpgrade(ctx context.Context, intentID int64, idem
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
+		// An upgrade is optional: never take a release the search scored below zero
+		// (poorly seeded, dead or oversized) just because its quality ranks higher.
+		if entry.Score < 0 {
+			continue
+		}
 		attempt, err := c.selector.SelectCandidate(intentID, entry, ActorSystem, idempotencyKey)
 		if errors.Is(err, ErrCandidateRefused) {
 			continue
