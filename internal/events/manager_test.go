@@ -3,6 +3,7 @@ package events
 import (
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestSameOriginRejectsCrossSiteWebSockets(t *testing.T) {
@@ -25,6 +26,28 @@ func TestSameOriginRejectsCrossSiteWebSockets(t *testing.T) {
 		}
 		if got := upgrader.CheckOrigin(r); got != tc.want {
 			t.Errorf("origin %q: got %v, want %v", tc.origin, got, tc.want)
+		}
+	}
+}
+
+func TestBroadcastNeverBlocksAndKeepsOrder(t *testing.T) {
+	m := NewManager()
+	// No Run loop drains the queue: Broadcast must still return at once.
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 512; i++ {
+			m.Broadcast("tick", i)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Broadcast blocked with no consumer")
+	}
+	for i := 0; i < 256; i++ {
+		if got := (<-m.broadcast).Payload; got != i {
+			t.Fatalf("event %d delivered as %v: events must stay in order", i, got)
 		}
 	}
 }
