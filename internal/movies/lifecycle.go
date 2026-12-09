@@ -228,10 +228,11 @@ func (l *Lifecycle) searchableFrom(movie *Movie) (time.Time, bool, error) {
 }
 
 // searchRunAt is when the automatic search should run: now once available,
-// the availability date when it is known, else the next re-check.
-func (l *Lifecycle) searchRunAt(movie *Movie) (time.Time, error) {
+// the availability date when it is known, else the next re-check. It takes the
+// caller's now: reading the clock again here would return a later instant that
+// run treats as "not yet", deferring an available movie forever.
+func (l *Lifecycle) searchRunAt(movie *Movie, now time.Time) (time.Time, error) {
 	from, known, err := l.searchableFrom(movie)
-	now := l.clock.Now()
 	switch {
 	case err != nil:
 		return time.Time{}, err
@@ -250,11 +251,12 @@ func (l *Lifecycle) reschedulePending(movie *Movie) error {
 	if movie.FulfillmentIntentID == 0 {
 		return nil
 	}
-	runAt, err := l.searchRunAt(movie)
+	now := l.clock.Now()
+	runAt, err := l.searchRunAt(movie, now)
 	if err != nil {
 		return err
 	}
-	_, err = l.fulfillmentRepo.ReschedulePendingWork(workKindMovieLifecycle, movie.FulfillmentIntentID, runAt, l.clock.Now())
+	_, err = l.fulfillmentRepo.ReschedulePendingWork(workKindMovieLifecycle, movie.FulfillmentIntentID, runAt, now)
 	return err
 }
 
@@ -284,18 +286,19 @@ func (l *Lifecycle) schedule(movie *Movie, intent *fulfillment.Intent, reschedul
 			return nil
 		}
 	}
-	runAt, err := l.searchRunAt(movie)
+	now := l.clock.Now()
+	runAt, err := l.searchRunAt(movie, now)
 	if err != nil {
 		return err
 	}
 	_, err = l.scheduler.Enqueue(workKindMovieLifecycle, intent.ID, nil, runAt, 3)
 	if errors.Is(err, fulfillment.ErrDuplicate) {
 		var bumped bool
-		bumped, err = l.fulfillmentRepo.ReschedulePendingWork(workKindMovieLifecycle, intent.ID, runAt, l.clock.Now())
+		bumped, err = l.fulfillmentRepo.ReschedulePendingWork(workKindMovieLifecycle, intent.ID, runAt, now)
 		if err == nil && !bumped {
 			// Removal cancels this movie's work row. A later re-request must
 			// resurrect that exact row or the movie never searches again.
-			_, err = l.engine.ReviveWorkForIntent(workKindMovieLifecycle, intent.ID, runAt, l.clock.Now())
+			_, err = l.engine.ReviveWorkForIntent(workKindMovieLifecycle, intent.ID, runAt, now)
 		}
 	}
 	return err
@@ -314,7 +317,7 @@ func (l *Lifecycle) run(ctx context.Context, item *fulfillment.WorkItem) error {
 		return nil
 	}
 	now := l.clock.Now()
-	runAt, err := l.searchRunAt(movie)
+	runAt, err := l.searchRunAt(movie, now)
 	if err != nil {
 		return err
 	}
@@ -325,7 +328,7 @@ func (l *Lifecycle) run(ctx context.Context, item *fulfillment.WorkItem) error {
 		if err := l.repo.Update(movie); err != nil {
 			return err
 		}
-		if runAt, err = l.searchRunAt(movie); err != nil {
+		if runAt, err = l.searchRunAt(movie, now); err != nil {
 			return err
 		}
 	}

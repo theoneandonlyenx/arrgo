@@ -37,7 +37,8 @@ export class NowView extends LitElement {
         this.media?.addEventListener?.('change', this.onMedia);
         void this.load();
         this.timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible' && this.rows.some(r => r.active)) void this.load(true);
+            // Poll even when nothing is active: a new request only appears through this reload.
+            if (document.visibilityState === 'visible') void this.load(true);
         }, 10000);
     }
 
