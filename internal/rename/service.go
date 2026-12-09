@@ -189,7 +189,8 @@ func (s *Service) files(ctx context.Context, mediaType string, t titleRef) ([]im
 		query += `f.intent_id = ?`
 		args = []any{t.intent}
 	} else {
-		query += `(f.intent_id = ? OR (? > 0 AND (i.external_key = ? OR i.external_key LIKE ? OR f.show_tmdb_id = ?)))`
+		// TMDb numbers TV and movie ids separately, so a show's tmdb key also names an unrelated movie.
+		query += `(f.intent_id = ? OR (? > 0 AND i.media_type IN ('show','episode') AND (i.external_key = ? OR i.external_key LIKE ? OR f.show_tmdb_id = ?)))`
 		key := fmt.Sprintf("tmdb:%d", t.tmdb)
 		args = []any{t.intent, t.tmdb, key, key + ":%", t.tmdb}
 	}

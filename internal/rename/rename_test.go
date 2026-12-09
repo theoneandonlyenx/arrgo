@@ -506,3 +506,20 @@ func TestTransferCaseOnlyRenameKeepsTheFile(t *testing.T) {
 		t.Fatal("old name still listed")
 	}
 }
+
+func TestShowNeverClaimsTheMovieWithTheSameTMDbNumber(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	// The fixture's movie is tmdb:603; TMDb numbers TV ids separately, so a show can also be 603.
+	f.exec(`INSERT INTO fulfillment_intents (id, media_type, external_key, title, year, root_folder_path, state, created_at, updated_at) VALUES (3,'show','tmdb:603','Other Show',2020,?,'wanted','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.tv)
+	f.exec(`INSERT INTO shows (id, tmdb_id, title, year, root_folder_path, fulfillment_intent_id) VALUES (1,603,'Other Show',2020,?,3)`, f.tv)
+	for _, id := range []int64{1, 0} {
+		items, err := f.svc.Preview(ctx, MediaShow, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 0 {
+			t.Fatalf("show preview (title %d) claimed movie files: %+v", id, items)
+		}
+	}
+}
