@@ -79,6 +79,7 @@ const (
 	ReasonRetryScheduled               = "retry_scheduled"
 	ReasonAdoptedFromLegacy            = "adopted_from_legacy"
 	ReasonQualityUpgradeRequested      = "quality_upgrade_requested"
+	ReasonQualityUpgradeAbandoned      = "quality_upgrade_abandoned"
 	ReasonImportedMediaMissing         = "imported_media_missing"
 	ReasonMonitoringReenabled          = "monitoring_reenabled"
 	// ReasonUpgradeSearchTriggered records an upgrade search run on a
@@ -110,6 +111,7 @@ var transitionTable = map[State][]Edge{
 		{To: IntentVerifying.State(), Reasons: []string{ReasonMediaAlreadyPresent}},
 		{To: IntentCancelled.State(), Reasons: []string{ReasonCancelledByUser, ReasonCancelledExternal}},
 		{To: IntentNeedsAttention.State(), Reasons: []string{ReasonNeedsAttentionNoCandidates, ReasonNeedsAttentionAllRejected, ReasonNeedsAttentionUnrecoverable}},
+		{To: IntentFulfilled.State(), Reasons: []string{ReasonQualityUpgradeAbandoned}},
 	},
 	IntentSearching.State(): {
 		{To: IntentAttempting.State(), Reasons: []string{ReasonCandidateSelected}},
@@ -122,6 +124,8 @@ var transitionTable = map[State][]Edge{
 		{To: IntentWanted.State(), Reasons: []string{ReasonAttemptFailedMissing, ReasonAttemptFailedDownloaderError, ReasonRetryScheduled}},
 		{To: IntentCancelled.State(), Reasons: []string{ReasonCancelledByUser, ReasonCancelledExternal}},
 		{To: IntentNeedsAttention.State(), Reasons: []string{ReasonNeedsAttentionUnrecoverable}},
+		// A failed quality upgrade returns to the file that was already verified and imported.
+		{To: IntentFulfilled.State(), Reasons: []string{ReasonQualityUpgradeAbandoned}},
 	},
 	IntentVerifying.State(): {
 		// Fulfilled is reachable only from Verifying, and the engine also requires
