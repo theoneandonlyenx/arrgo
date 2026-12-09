@@ -939,3 +939,30 @@ func seedAbandonableUpgrade(t *testing.T, repo *Repository, intent *Intent) {
 		t.Fatal(err)
 	}
 }
+
+// A replacement skips a candidate another intent is already downloading (a season
+// pack) but still takes the next free one instead of giving up.
+func TestReplacementSkipsOnlyTheCandidateInFlightElsewhere(t *testing.T) {
+	repo, eng, clock, _ := newEngineFixture(t)
+	mine := mustCreateIntentCmd(t, eng, "tmdb:903")
+	other := mustCreateIntentCmd(t, eng, "tmdb:904")
+	now := clock.Now()
+	for _, entry := range []*CandidateReservoirEntry{
+		{IntentID: mine.ID, InfoHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Title: "Pack", Accepted: true, Rank: 1, Score: 50, PolicyVersion: 1, FirstSeenAt: now, LastSeenAt: now},
+		{IntentID: mine.ID, InfoHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Title: "Single", Accepted: true, Rank: 2, Score: 40, PolicyVersion: 1, FirstSeenAt: now, LastSeenAt: now},
+	} {
+		if err := repo.UpsertReservoirEntry(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.CreateAttempt(&DownloadAttempt{IntentID: other.ID, AttemptNumber: 1, InfoHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", State: AttemptActive, Reason: ReasonAttemptObservedActive}); err != nil {
+		t.Fatal(err)
+	}
+	entry, busy, err := firstReplacementNotInFlightElsewhere(repo, mine.ID, now)
+	if err != nil {
+		t.Fatalf("no replacement although rank 2 is free: %v (busy: %v)", err, busy)
+	}
+	if entry.Title != "Single" {
+		t.Fatalf("replacement = %q, want the free rank-2 candidate", entry.Title)
+	}
+}
