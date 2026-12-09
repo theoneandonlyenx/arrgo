@@ -3,6 +3,7 @@ package sonarr
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -292,5 +293,39 @@ func TestSonarrTagEndpoints(t *testing.T) {
 	h.handleCreateTag(rec, httptest.NewRequest("POST", "/tag", bytes.NewBufferString(`{"label":"x"}`)))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("nil store create = %d", rec.Code)
+	}
+}
+
+// Seerr GETs a series and PUTs it back whole; an ArrGo-only mode echoed in
+// "monitor" must survive that round trip.
+func TestSeriesPutKeepsAnEchoedArrGoMonitoringMode(t *testing.T) {
+	s := newSeerrTV(t)
+	post := map[string]any{"tvdbId": 7777, "title": "Trio", "qualityProfileId": 1, "monitored": true, "rootFolderPath": "/data/shows", "seriesType": "standard",
+		"seasons": []map[string]any{{"seasonNumber": 1, "monitored": true}}}
+	rr := s.do(t, "POST", "/series", post)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("POST /series = %d %s", rr.Code, rr.Body.String())
+	}
+	var created SonarrSeries
+	_ = json.Unmarshal(rr.Body.Bytes(), &created)
+	detail, err := s.svc.Get(created.ID)
+	if err != nil || detail == nil {
+		t.Fatalf("get show: %v", err)
+	}
+	show := detail.Show
+	show.MonitoringMode = shows.MonitoringModeNext
+	if err := s.svc.Repo().Update(&show); err != nil {
+		t.Fatal(err)
+	}
+
+	rr = s.do(t, "GET", fmt.Sprintf("/series/%d", created.ID), nil)
+	var got map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if rr := s.do(t, "PUT", "/series", got); rr.Code != http.StatusOK {
+		t.Fatalf("PUT /series = %d %s", rr.Code, rr.Body.String())
+	}
+	after, err := s.svc.Get(created.ID)
+	if err != nil || after.Show.MonitoringMode != shows.MonitoringModeNext {
+		t.Fatalf("monitoring mode after the echo PUT = %q, %v; want next", after.Show.MonitoringMode, err)
 	}
 }
