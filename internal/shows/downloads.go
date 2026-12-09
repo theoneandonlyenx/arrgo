@@ -50,6 +50,22 @@ func (s *Service) Downloads(scope string, controlsAvailable bool, downloaderHeal
 			latest[attempt.IntentID] = attempt
 		}
 	}
+	// An episode that has not reached the downloader still belongs here while it is
+	// searching, grabbing or needs the user. Wanted episodes are left out: a show's
+	// whole backlog would flood the page.
+	intents, err := repo.ListIntents()
+	if err != nil {
+		return nil, err
+	}
+	for _, intent := range intents {
+		if _, ok := latest[intent.ID]; ok || intent.MediaType != fulfillment.MediaTypeEpisode {
+			continue
+		}
+		switch intent.State {
+		case fulfillment.IntentSearching, fulfillment.IntentAttempting, fulfillment.IntentNeedsAttention:
+			latest[intent.ID] = nil
+		}
+	}
 	rows := make([]DownloadRow, 0, len(latest))
 	for intentID, attempt := range latest {
 		row, ok, err := s.downloadRow(repo, intentID, attempt, downloaderHealth, controlsAvailable)
@@ -119,7 +135,10 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 	if err != nil || ep == nil {
 		return nil, false, err
 	}
-	row := &DownloadRow{MediaType: "episode", Show: &OperationShow{ID: show.ID, TmdbID: show.TmdbID, Title: show.Title, Year: show.Year, Poster: show.PosterPath, Status: show.Status, Monitored: show.Monitored}, Episode: &OperationEpisode{Season: season, Episode: episode, Title: ep.Title, AirDate: ep.AirDate, Monitored: ep.Monitored}, IntentID: intent.ID, State: string(intent.State), Reason: intent.Reason, Version: intent.PolicyVersion, Active: episodeIntentInFlight(intent.State) || episodeAttemptActive(attempt.State), AttemptID: attempt.ID}
+	row := &DownloadRow{MediaType: "episode", Show: &OperationShow{ID: show.ID, TmdbID: show.TmdbID, Title: show.Title, Year: show.Year, Poster: show.PosterPath, Status: show.Status, Monitored: show.Monitored}, Episode: &OperationEpisode{Season: season, Episode: episode, Title: ep.Title, AirDate: ep.AirDate, Monitored: ep.Monitored}, IntentID: intent.ID, State: string(intent.State), Reason: intent.Reason, Version: intent.PolicyVersion, Active: episodeIntentInFlight(intent.State) || attempt != nil && episodeAttemptActive(attempt.State)}
+	if attempt != nil {
+		row.AttemptID = attempt.ID
+	}
 	paused, err := repo.IsAutomationPaused(intent.ID)
 	if err != nil {
 		return nil, false, err
@@ -141,9 +160,12 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 			titles[entry.SourceCandidateID] = entry.Title
 		}
 	}
-	row.Attempt, row.LastActivity, err = buildOperationAttempt(repo, attempt, titles)
-	if err != nil {
-		return nil, false, err
+	row.LastActivity = intent.UpdatedAt
+	if attempt != nil {
+		row.Attempt, row.LastActivity, err = buildOperationAttempt(repo, attempt, titles)
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	if health != nil && health.State != "healthy" && row.Attempt != nil {
 		row.Attempt.HealthState, row.Attempt.HealthReason = health.State, health.Reason
@@ -154,7 +176,7 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 	}
 	degraded := health != nil && health.State != "healthy"
 	row.Actions = operationProjectActions(intent, paused, row.Attempt, candidates, controlsAvailable, degraded)
-	if !row.Active {
+	if !row.Active && attempt != nil {
 		row.FinishedTime = terminalDownloadTime(repo, attempt, row.LastActivity)
 		if !row.FinishedTime.IsZero() {
 			row.FinishedAt = row.FinishedTime.Format(operationTimeFormat)
