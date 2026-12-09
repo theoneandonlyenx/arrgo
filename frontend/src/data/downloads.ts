@@ -1,5 +1,5 @@
 import { API } from '../services/api';
-import { intentLabel, formatBytes, formatETA } from '../services/format';
+import { intentLabel, formatBytes, formatETA, isUnhealthy } from '../services/format';
 import type { DownloadRow, MovieOperationAction } from '../types';
 import { routes } from './routes';
 
@@ -29,7 +29,7 @@ export function kindLabel(row: DownloadRow): string {
 export function needsYou(row: DownloadRow): boolean {
     const bad = new Set(['needs_attention', 'failed']);
     if (bad.has(code(row.state)) || bad.has(code(row.attempt?.state))) return true;
-    return row.active && !!row.attempt?.healthState && row.attempt.healthState !== 'healthy';
+    return row.active && isUnhealthy(row.attempt?.healthState);
 }
 
 export interface Buckets { needs: DownloadRow[]; moving: DownloadRow[]; done: DownloadRow[] }
@@ -44,7 +44,7 @@ export function bucket(rows: DownloadRow[]): Buckets {
 
 export function reasonOf(row: DownloadRow): string {
     const a = row.attempt;
-    if (a?.healthState && a.healthState !== 'healthy') return intentLabel(a.healthReason || a.healthState);
+    if (a && isUnhealthy(a.healthState)) return intentLabel(a.healthReason || a.healthState);
     if (code(a?.state) === 'failed' && a?.reason) return intentLabel(a.reason);
     return intentLabel(row.reason || row.state);
 }

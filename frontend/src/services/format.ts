@@ -215,3 +215,6 @@ export function errorKindLabel(kind?: string): string {
     };
     return labels[kind || ''] ?? (kind ? 'reported an error' : '');
 }
+
+// Health also reports waiting (metadata and peer-discovery grace) and complete; only these need the user.
+export const isUnhealthy = (healthState?: string): boolean => healthState === 'suspect' || healthState === 'failed';

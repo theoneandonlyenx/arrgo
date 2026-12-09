@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { base } from '../../ds/base';
-import { intentLabel } from '../../services/format';
+import { intentLabel, isUnhealthy } from '../../services/format';
 import type { MovieCandidate } from '../../types';
 import { chosenFacts, otherReleases, releaseMeta, say, scoreBreakdown } from './state';
 import { touch } from './touch';
@@ -41,7 +41,7 @@ export class TitleChosen extends LitElement {
     render() {
         const chosen = chosenFacts(this.attempt, this.candidates);
         const a = this.attempt;
-        const unhealthy = a?.healthState && a.healthState !== 'healthy';
+        const unhealthy = isUnhealthy(a?.healthState);
         if (!chosen) {
             return html`<p class="mute">${this.hasFile ? 'Imported earlier. ArrGo no longer tracks which release it was.' : 'No release has been chosen yet.'}</p>`;
         }

@@ -47,7 +47,8 @@ export class ActivityView extends LitElement {
         window.clearTimeout(this.reloadTimer);
         this.reloadTimer = window.setTimeout(() => { void this.load(true); this.say('Updated.'); }, 50);
     };
-    private readonly onVisible = () => { if (document.visibilityState === 'visible' && this.rows.some(r => r.active)) void this.load(true); };
+    // Poll even when nothing is active: new requests and searches only appear through a reload.
+    private readonly onVisible = () => { if (document.visibilityState === 'visible') void this.load(true); };
 
     connectedCallback() {
         super.connectedCallback();
@@ -59,7 +60,7 @@ export class ActivityView extends LitElement {
         void this.load();
         this.connect();
         this.pollTimer = window.setInterval(() => {
-            if (document.visibilityState === 'visible' && this.rows.some(r => r.active)) void this.load(true);
+            if (document.visibilityState === 'visible') void this.load(true);
         }, POLL_MS);
     }
 

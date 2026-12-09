@@ -53,7 +53,8 @@ export class MovieView extends LitElement {
         this.stop = watchLive({
             onEvent: () => void this.load(true),
             onLink: up => { this.reconnecting = !up; },
-            moving: () => ['downloading', 'checking'].includes(this.ops ? standingOf(fulfilmentOf(this.ops)).phase : ''),
+            // Wanted and needs-you titles change too (a search grabs, a retry fires), so only settled ones stop polling.
+            moving: () => !!this.ops && !['library', 'cancelled'].includes(standingOf(fulfilmentOf(this.ops)).phase),
         });
     }
 
