@@ -12,6 +12,10 @@ import (
 
 const AttemptHealthSampleLimit = 64
 
+// downloaderErrorCondition is both the poor_since key and the failed reason of
+// a sustained downloader error.
+const downloaderErrorCondition = "downloader_error"
+
 // HealthPolicy is the versioned, deterministic health and download-scoring
 // policy. Ratio is never scored (it measures upload, not swarm viability), and
 // indexer-advertised seeds never override observed behavior.
@@ -218,7 +222,18 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 	if t.IsComplete() {
 		state, reason = "complete", "downloader_complete"
 	} else if t.State == downloader.StateError {
-		state, reason = "failed", "downloader_error"
+		// One error sample is not proof: qBittorrent reports missingFiles while
+		// a late storage mount comes up. The error must persist for the
+		// no-progress window across consecutive samples before it fails.
+		onset := now
+		if since := prior.PoorSince[downloaderErrorCondition]; !since.IsZero() && !since.After(now) {
+			onset = since
+		}
+		poorSince = map[string]time.Time{downloaderErrorCondition: onset}
+		state, reason = "suspect", "downloader_error_unconfirmed"
+		if now.Sub(onset) >= e.policy.NoProgressWindow {
+			state, reason = "failed", downloaderErrorCondition
+		}
 	} else if held {
 		state, reason = "waiting", heldReason
 	} else if t.State == downloader.StateMetadata && elapsed < e.policy.MetadataGrace {
