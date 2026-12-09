@@ -234,6 +234,19 @@ func TestAttemptHealthEvaluatorSkipsTerminalAttempt(t *testing.T) {
 	}
 }
 
+// A torrent resumed or returned to by a new attempt may have been added hours
+// ago; its grace and switch dwell count from this attempt's first sample.
+func TestAttemptHealthGraceCountsFromAttemptFirstSampleNotTorrentAddedAt(t *testing.T) {
+	e := &AttemptHealthEvaluator{policy: DefaultHealthPolicy()}
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	o := &AttemptObservation{AttemptID: 1, Status: ObservationPresent, ObservedAt: now, Torrent: downloader.Torrent{
+		State: downloader.StateStalled, Progress: 0.3, Size: 1000, AmountLeft: 700, Availability: -1, AddedAt: now.Add(-3 * time.Hour)}}
+	h := e.classify(o, nil, nil)
+	if h.State != "waiting" || h.Reason != "peer_discovery_grace" || !h.GraceOriginAt.Equal(now) {
+		t.Fatalf("first sample = %s/%s origin %s, want waiting/peer_discovery_grace origin %s", h.State, h.Reason, h.GraceOriginAt, now)
+	}
+}
+
 // Progress is a 0..1 fraction; the amount_left fallback must not scale it as a
 // percentage.
 func TestEstimateThroughputDerivesAmountLeftFromFractionalProgress(t *testing.T) {
