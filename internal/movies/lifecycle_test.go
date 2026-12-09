@@ -167,6 +167,33 @@ func TestLifecycleInitialSearchLeavesAnInFlightIntentAlone(t *testing.T) {
 	}
 }
 
+func TestManualSearchLeavesAnInFlightIntentAlone(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	clock := &lifecycleClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	svc := NewService(db, &config.Config{Media: config.MediaConfig{MoviesPath: "/movies"}}, nil, newLifecycleTMDb(t, "Released", "Released Movie", "1999-05-19", http.StatusOK), nil, nil, nil, nil)
+	_, search := configureLifecycle(t, svc, svc.repo, clock)
+
+	movie := &Movie{TmdbID: 42, Monitored: true, QualityProfileID: 1, RootFolderPath: "/movies"}
+	if err := svc.Add(movie, true); err != nil {
+		t.Fatal(err)
+	}
+	engine := fulfillment.NewEngine(fulfillment.NewRepository(db.DB), clock, nil)
+	if _, _, err := engine.ApplyIntentTransition(fulfillment.TransitionCommand{
+		EntityID: movie.FulfillmentIntentID, To: fulfillment.IntentSearching.State(), Reason: fulfillment.ReasonSearchTriggered,
+		Actor: fulfillment.ActorSystem, IdempotencyKey: "other-search",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A client's "search" button (POST /command MoviesSearch) lands here.
+	if err := svc.RequestDurableSearch(context.Background(), movie.ID); err != nil {
+		t.Fatal(err)
+	}
+	if search.count() != 0 {
+		t.Fatalf("manual search ran on an in-flight intent: calls = %d", search.count())
+	}
+}
+
 func TestLifecycleAppliesDefaultsAndReschedulesChangedReleaseDate(t *testing.T) {
 	db := newTestDB(t)
 	defer db.Close()

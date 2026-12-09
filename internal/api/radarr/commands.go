@@ -102,7 +102,7 @@ func (h *Handler) searchMissingMovies(r *http.Request) error {
 }
 
 func movieSearchInFlight(movie movies.Movie) bool {
-	return movie.IntentState == string(fulfillment.IntentSearching) || movie.IntentState == string(fulfillment.IntentAttempting)
+	return movie.IntentState == string(fulfillment.IntentSearching) || movie.IntentState == string(fulfillment.IntentAttempting) || movie.IntentState == string(fulfillment.IntentVerifying)
 }
 
 func (h *Handler) handleListCommands(w http.ResponseWriter, r *http.Request) {
