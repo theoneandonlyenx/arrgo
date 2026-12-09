@@ -38,6 +38,8 @@ func TestTorrentIsComplete(t *testing.T) {
 		{"metadata waiting", Torrent{Progress: 0.0, State: StateMetadata}, false},
 		{"queued", Torrent{Progress: 0.0, State: StateQueued}, false},
 		{"errored at full progress", Torrent{Progress: 1.0, State: StateError}, false},
+		{"moving at full progress", Torrent{Progress: 1.0, State: StateMoving}, false},
+		{"rechecking at full progress", Torrent{Progress: 1.0, State: StateChecking}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

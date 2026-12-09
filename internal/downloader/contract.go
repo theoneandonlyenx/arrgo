@@ -183,9 +183,10 @@ type Torrent struct {
 }
 
 // IsComplete is downloader-level evidence only; verified availability comes
-// from the verifier/importer. Error states never report complete.
+// from the verifier/importer. Error states never report complete, nor do moving
+// or checking ones: their files are still being relocated or rehashed.
 func (t Torrent) IsComplete() bool {
-	if t.State == StateError {
+	if t.State == StateError || t.IsSettling() {
 		return false
 	}
 	if t.State == StateSeeding {
@@ -195,6 +196,10 @@ func (t Torrent) IsComplete() bool {
 }
 
 func (t Torrent) IsActive() bool { return t.State == StateDownloading }
+
+// IsSettling reports a client-side file operation (move or recheck) in
+// progress, so files on disk are not yet safe to read.
+func (t Torrent) IsSettling() bool { return t.State == StateMoving || t.State == StateChecking }
 
 // Label is for display only; Torrent.RawState stays the evidence.
 func (s TorrentState) Label() string {

@@ -212,6 +212,26 @@ func TestContentVerifierSchedulesRetryAfterTerminalRejection(t *testing.T) {
 	}
 }
 
+// A finished torrent that qBittorrent is still moving or rechecking has files
+// in flux: verification waits instead of reading or rejecting them.
+func TestContentVerifierDefersWhileTorrentFilesSettle(t *testing.T) {
+	for _, state := range []downloader.TorrentState{downloader.StateMoving, downloader.StateChecking} {
+		t.Run(string(state), func(t *testing.T) {
+			repo, _, _, _, verifier, client, _, attempt := newVerificationFixture(t)
+			client.torrent.State = state
+			if err := verifier.Verify(context.Background(), attempt.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := repo.GetAttempt(attempt.ID); got.State != AttemptVerifying {
+				t.Fatalf("attempt state = %s, want verifying while files settle", got.State)
+			}
+			if last, err := repo.LatestVerificationResult(attempt.ID); err != nil || last.Status != "downloader_settling" {
+				t.Fatalf("latest result = %#v, err = %v", last, err)
+			}
+		})
+	}
+}
+
 // Verification's intent-side idempotency keys must be per attempt: an
 // intent-only key collides on the second attempt and Verify fails forever.
 func TestContentVerifierReturnsIntentToAttemptingAcrossMultipleAttempts(t *testing.T) {
