@@ -318,12 +318,19 @@ func fileLabel(t titleRef, mediaType string, f importedFile) string {
 	return label
 }
 
-// plan computes what the current naming gives each live file under targetRoot
-// (the title's own root when empty). Files already named correctly are omitted.
+// plan computes what the current naming gives each live file under targetRoot.
+// When targetRoot is empty (a rename) each file stays under the root folder it
+// is in now, so a rename never becomes an unchecked move to another disk; the
+// title's own root only applies to a file outside every known root. Files
+// already named correctly are omitted.
 func (s *Service) plan(ctx context.Context, mediaType string, titleID int64, targetRoot string) ([]planned, error) {
 	titles, err := s.titles(ctx, mediaType, titleID)
 	if err != nil {
 		return nil, err
+	}
+	var known []string
+	if targetRoot == "" {
+		known = s.knownRoots(ctx)
 	}
 	var out []planned
 	for _, t := range titles {
@@ -337,7 +344,7 @@ func (s *Service) plan(ctx context.Context, mediaType string, titleID int64, tar
 				return nil, fmt.Errorf("reading intent %d: %w", f.intentID, err)
 			}
 			root := targetRoot
-			for _, r := range []string{t.root, intent.RootFolderPath} {
+			for _, r := range []string{containingRoot(f.path, known), t.root, intent.RootFolderPath} {
 				if root == "" {
 					root = r
 				}

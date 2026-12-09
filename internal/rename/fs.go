@@ -262,15 +262,21 @@ func removeIfPresent(path string) error {
 	return nil
 }
 
-// pruneEmptyDirs removes dir and its parents while they are empty, stopping
-// before the root that contains them. os.Remove refuses a non-empty folder.
-func pruneEmptyDirs(dir string, roots []string) {
+// containingRoot returns the deepest of roots that path lies inside, or "".
+func containingRoot(path string, roots []string) string {
 	var root string
 	for _, r := range roots {
-		if strings.HasPrefix(dir, r+string(filepath.Separator)) && len(r) > len(root) {
+		if strings.HasPrefix(path, r+string(filepath.Separator)) && len(r) > len(root) {
 			root = r
 		}
 	}
+	return root
+}
+
+// pruneEmptyDirs removes dir and its parents while they are empty, stopping
+// before the root that contains them. os.Remove refuses a non-empty folder.
+func pruneEmptyDirs(dir string, roots []string) {
+	root := containingRoot(dir, roots)
 	if root == "" {
 		return
 	}

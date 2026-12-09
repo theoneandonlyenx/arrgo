@@ -595,6 +595,24 @@ func TestCopyWithWrongBytesIsRejected(t *testing.T) {
 	}
 }
 
+func TestRenameKeepsEachFileUnderItsCurrentRoot(t *testing.T) {
+	f := newFixture(t)
+	inOther := write(t, filepath.Join(f.movies2, "Matrix", "matrix.mkv"), "movie-bytes")
+	f.exec(`UPDATE fulfillment_imported_media_files SET path=? WHERE id=1`, inOther)
+	want := filepath.Join(f.movies2, "The Matrix (1999)", "The Matrix (1999).mkv")
+	items, err := f.svc.Preview(context.Background(), MediaMovie, 1)
+	if err != nil || len(items) != 1 || items[0].NewPath != want {
+		t.Fatalf("preview = %+v %v", items, err)
+	}
+	if _, err := f.svc.Apply(context.Background(), MediaMovie, 1); err != nil {
+		t.Fatal(err)
+	}
+	f.resume()
+	if got := f.str(`SELECT path FROM fulfillment_imported_media_files WHERE id=1`); got != want || !exists(want) || exists(f.newMain()) {
+		t.Fatalf("imported path %q", got)
+	}
+}
+
 func TestRenameTakesOnlyItsOwnSidecars(t *testing.T) {
 	f := newFixture(t)
 	dir := filepath.Dir(f.oldFile)
