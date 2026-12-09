@@ -126,21 +126,16 @@ func (e *Engine) ReplaceFailedAttempt(cmd ReplacementCommand) (*ReplacementResul
 			err = ErrNotFound
 			outcome.LastError = "quality upgrade failed; keeping the current file"
 		} else {
-			entry, err = tx.NextEligibleReplacementCandidate(intent.ID, now)
+			var busy error
+			entry, busy, err = firstReplacementNotInFlightElsewhere(tx, intent.ID, now)
+			if errors.Is(err, ErrNotFound) && busy != nil {
+				outcome.LastError = busy.Error()
+			}
 		}
 		if errors.Is(err, ErrNotFound) {
 			outcome.SelectionState = "exhausted"
 		} else if err != nil {
 			return err
-		} else if other, ferr := tx.FindActiveAttemptForHash(entry.InfoHash, intent.ID); ferr == nil {
-			// Another intent already owns an in-flight attempt for this torrent
-			// (e.g. a season pack): never start a duplicate download. Stay
-			// exhausted until retry finds another candidate or the owner's
-			// import fans coverage out.
-			outcome.SelectionState = "exhausted"
-			outcome.LastError = fmt.Errorf("%w: attempt %d on intent %d", ErrAttemptInFlightElsewhere, other.ID, other.IntentID).Error()
-		} else if !errors.Is(ferr, ErrNotFound) {
-			return ferr
 		} else {
 			number, err := tx.NextAttemptNumber(intent.ID)
 			if err != nil {
@@ -197,6 +192,31 @@ func (e *Engine) ReplaceFailedAttempt(cmd ReplacementCommand) (*ReplacementResul
 		}
 	}
 	return result, nil
+}
+
+// firstReplacementNotInFlightElsewhere returns the best eligible candidate that no
+// other intent is already downloading (e.g. a season pack): never start a
+// duplicate download, but do not give up while a lower-ranked one is free. With
+// none free it returns ErrNotFound and why the busy ones were skipped.
+func firstReplacementNotInFlightElsewhere(tx *Repository, intentID int64, now time.Time) (*CandidateReservoirEntry, error, error) {
+	entries, err := tx.ListEligibleReplacementCandidates(intentID, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	var busy error
+	for _, entry := range entries {
+		other, err := tx.FindActiveAttemptForHash(entry.InfoHash, intentID)
+		if errors.Is(err, ErrNotFound) {
+			return entry, nil, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if busy == nil {
+			busy = fmt.Errorf("%w: attempt %d on intent %d", ErrAttemptInFlightElsewhere, other.ID, other.IntentID)
+		}
+	}
+	return nil, busy, ErrNotFound
 }
 
 // attemptProfileSnapshot prefers the quality-profile snapshot carried on the
