@@ -245,6 +245,11 @@ func (c *DownloadRankingController) buildRankings(
 		if alternatives[i].DownloadScore != alternatives[j].DownloadScore {
 			return alternatives[i].DownloadScore > alternatives[j].DownloadScore
 		}
+		// Non-positive search scores all normalize to a zero prior; the raw
+		// score keeps the search order among them.
+		if alternatives[i].SearchScore != alternatives[j].SearchScore {
+			return alternatives[i].SearchScore > alternatives[j].SearchScore
+		}
 		return alternatives[i].CanonicalHash < alternatives[j].CanonicalHash
 	})
 	return rankByHash, current, alternatives, all
