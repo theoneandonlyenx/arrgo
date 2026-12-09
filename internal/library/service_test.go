@@ -62,6 +62,7 @@ func TestScanPersistsImportedPresenceAndMissingEvidenceAcrossRestart(t *testing.
 	root := t.TempDir()
 	path := filepath.Join(root, "Imported Movie (2026).mkv")
 	writeMovie(t, path)
+	writeMovie(t, filepath.Join(root, "notes.txt"))
 	clock := &testClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
 	intent := createMovieIntent(t, db, root, "Imported Movie", 2026)
 	insertImported(t, db, intent.ID, path)
@@ -103,6 +104,7 @@ func TestScanDeliversOnlyPersistedMissingEvidenceToRecovery(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "Missing Movie (2026).mkv")
 	writeMovie(t, path)
+	writeMovie(t, filepath.Join(root, "notes.txt"))
 	clock := &testClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
 	intent := createMovieIntent(t, db, root, "Missing Movie", 2026)
 	insertImported(t, db, intent.ID, path)
@@ -124,8 +126,101 @@ func TestScanDeliversOnlyPersistedMissingEvidenceToRecovery(t *testing.T) {
 	if _, err := service.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	if recovery.calls != 0 {
+		t.Fatalf("one missing sighting invoked recovery %d times", recovery.calls)
+	}
+	restarted, err := New(db, root, []string{".mkv"}, time.Hour, false, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted.SetMissingFileRecovery(recovery)
+	if _, err := restarted.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if recovery.calls != 1 || recovery.intentID != intent.ID || recovery.importedMediaID == 0 {
 		t.Fatalf("missing recovery = %#v", recovery)
+	}
+}
+
+func TestEmptyRootIsDegradedAndNeverReportsMissing(t *testing.T) {
+	db := testDB(t)
+	root := t.TempDir()
+	clock := &testClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	for _, title := range []string{"A", "B", "C"} {
+		dir := filepath.Join(root, title+" (2020)")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, title+" (2020).mkv")
+		writeMovie(t, p)
+		insertImported(t, db, createMovieIntent(t, db, root, title, 2020).ID, p)
+	}
+	service, err := New(db, root, []string{".mkv"}, time.Hour, false, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery := &recordingRecovery{}
+	service.SetMissingFileRecovery(recovery)
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil { // the mount is gone, an empty folder remains
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		scan, err := service.Scan(context.Background())
+		if err != nil || scan.State != "degraded" || scan.Reason != "root_empty" {
+			t.Fatalf("scan = %#v, %v", scan, err)
+		}
+		if items, _ := service.Observations(scan.ID); len(items) != 0 {
+			t.Fatalf("degraded scan recorded %#v", items)
+		}
+	}
+	if recovery.calls != 0 {
+		t.Fatalf("empty root sent %d files to recovery", recovery.calls)
+	}
+}
+
+func TestMassDisappearanceIsDegradedButAFewDeletionsAreNot(t *testing.T) {
+	db := testDB(t)
+	root := t.TempDir()
+	clock := &testClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	var paths []string
+	for _, title := range []string{"A", "B", "C", "D", "E", "F", "G", "H"} {
+		p := filepath.Join(root, title+" (2020).mkv")
+		writeMovie(t, p)
+		insertImported(t, db, createMovieIntent(t, db, root, title, 2020).ID, p)
+		paths = append(paths, p)
+	}
+	service, err := New(db, root, []string{".mkv"}, time.Hour, false, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery := &recordingRecovery{}
+	service.SetMissingFileRecovery(recovery)
+	for _, p := range paths[:5] {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if scan, err := service.Scan(context.Background()); err != nil || scan.State != "degraded" || scan.Reason != "mass_missing" {
+			t.Fatalf("scan = %#v, %v", scan, err)
+		}
+	}
+	if recovery.calls != 0 {
+		t.Fatalf("mass loss sent %d files to recovery", recovery.calls)
+	}
+	for _, p := range paths[:3] {
+		writeMovie(t, p)
+	}
+	for i := 0; i < 2; i++ {
+		if scan, err := service.Scan(context.Background()); err != nil || scan.State != "completed" {
+			t.Fatalf("scan = %#v, %v", scan, err)
+		}
+	}
+	if recovery.calls != 2 {
+		t.Fatalf("two confirmed deletions gave %d recovery calls", recovery.calls)
 	}
 }
 
