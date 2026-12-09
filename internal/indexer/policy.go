@@ -200,9 +200,12 @@ func EvaluatePolicy(candidate NormalizedCandidate, policy Policy) PolicyEvaluati
 	evaluation.QualityID = qualityID
 	sizeBytes := candidateSize(candidate)
 	smallest, largest := sizeBytes, sizeBytes
-	sizeConflict := candidateHasConflict(candidate, "size")
-	if sizeConflict {
+	sizeConflict := false
+	if candidateHasConflict(candidate, "size") {
 		smallest, largest = candidateSizeRange(candidate)
+		// Indexers round sizes differently ("5.19 GB" vs exact bytes) for the same info hash;
+		// only a real disagreement may switch off the size checks.
+		sizeConflict = smallest > 0 && largest > smallest+smallest/10
 	}
 	if policy.Target != nil {
 		evaluation.Rejections = append(evaluation.Rejections, MatchTarget(candidate, *policy.Target)...)
