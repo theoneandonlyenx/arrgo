@@ -223,7 +223,7 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 		est = estimateThroughput(samples, now, e.policy)
 		amountLeft := t.AmountLeft
 		if amountLeft <= 0 && t.Size > 0 {
-			amountLeft = t.Size - int64(t.Progress*float64(t.Size)/100.0)
+			amountLeft = t.Size - int64(t.Progress*float64(t.Size))
 		}
 		pred, predKnown = predictedCompletion(est, amountLeft, e.policy)
 		state, reason, poorSince = e.classifyConditions(est, t, now, first, pred, predKnown, prior)
@@ -433,7 +433,7 @@ func estimateThroughput(history []*AttemptObservation, now time.Time, policy Hea
 		t := o.Torrent
 		left := t.AmountLeft
 		if left <= 0 && t.Size > 0 {
-			left = t.Size - int64(t.Progress*float64(t.Size)/100.0)
+			left = t.Size - int64(t.Progress*float64(t.Size))
 		}
 		if left < 0 {
 			left = -1
@@ -535,7 +535,7 @@ func ScoreCandidateDownload(policy HealthPolicy, entry *CandidateReservoirEntry,
 		if t.AmountLeft >= 0 {
 			amountLeft = t.AmountLeft
 		} else if t.Size > 0 {
-			amountLeft = t.Size - int64(t.Progress*float64(t.Size)/100.0)
+			amountLeft = t.Size - int64(t.Progress*float64(t.Size))
 		}
 		if t.Availability >= 0 {
 			availability = t.Availability
