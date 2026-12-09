@@ -490,6 +490,11 @@ func (s *Service) create(ctx context.Context, kind, mediaType string, titleID in
 		}
 		return s.Job(ctx, id)
 	}
+	if kind == KindMove {
+		if err := s.checkNoImportInFlight(ctx, mediaType, titleID); err != nil {
+			return nil, err
+		}
+	}
 	items, err := s.plan(ctx, mediaType, titleID, target)
 	if err != nil {
 		return nil, err
@@ -508,6 +513,33 @@ func (s *Service) create(ctx context.Context, kind, mediaType string, titleID in
 	default:
 	}
 	return s.Job(ctx, id)
+}
+
+// checkNoImportInFlight refuses a move while a download or import of the
+// title is still running: its destination was fixed under the old root, so it
+// would land there after the move, or race the move for the same files.
+// Terminal states mirror the fulfillment repository's.
+func (s *Service) checkNoImportInFlight(ctx context.Context, mediaType string, titleID int64) error {
+	intents := `intent_id = (SELECT fulfillment_intent_id FROM movies WHERE id = ?)`
+	args := []any{titleID}
+	if mediaType == MediaShow {
+		intents = `intent_id IN (SELECT id FROM fulfillment_intents WHERE id = (SELECT fulfillment_intent_id FROM shows WHERE id = ?)
+			OR (media_type IN ('show','episode') AND (external_key = 'tmdb:' || (SELECT tmdb_id FROM shows WHERE id = ?)
+				OR external_key LIKE 'tmdb:' || (SELECT tmdb_id FROM shows WHERE id = ?) || ':%')))`
+		args = []any{titleID, titleID, titleID}
+	}
+	var plans, attempts int
+	err := s.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM fulfillment_import_plans WHERE state NOT IN ('committed','failed') AND `+intents+`),
+		(SELECT COUNT(*) FROM fulfillment_download_attempts WHERE state NOT IN ('attempt.failed','attempt.cancelled','attempt.superseded','attempt.imported') AND `+intents+`)`,
+		append(args, args...)...).Scan(&plans, &attempts)
+	if err != nil {
+		return fmt.Errorf("checking imports in flight: %w", err)
+	}
+	if plans+attempts > 0 {
+		return fmt.Errorf("%w: a download or import of this title is still in progress; move it once that has finished", ErrConflict)
+	}
+	return nil
 }
 
 func (s *Service) checkMove(items []planned, target string) error {
