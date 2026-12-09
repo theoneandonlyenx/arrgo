@@ -242,6 +242,34 @@ func (i *Importer) Schedule(attempt *DownloadAttempt) error {
 	return err
 }
 
+// ClearFailedPlan lets an operator's "Import again" retry a failed import: a
+// failed plan is otherwise final for its attempt. It only clears a plan that
+// left nothing behind (no imported file, no staging or destination file), so the
+// next plan starts from the verified source; anything else is refused.
+func (i *Importer) ClearFailedPlan(attemptID int64) error {
+	plan, err := i.repo.GetImportPlanByAttempt(attemptID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if plan.State != "failed" {
+		return nil
+	}
+	for _, path := range []string{plan.StagingPath, plan.DestinationPath} {
+		if path == "" {
+			continue
+		}
+		if _, err := i.fs.Lstat(path); err == nil {
+			return fmt.Errorf("import %d left %s behind; resolve it before importing again", attemptID, path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return i.repo.DeleteFailedImportPlan(plan.ID)
+}
+
 func (i *Importer) handle(ctx context.Context, item *WorkItem) error {
 	attempts, err := i.repo.ListAttemptsByIntent(item.IntentID)
 	if err != nil {
