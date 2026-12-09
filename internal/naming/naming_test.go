@@ -121,6 +121,20 @@ func TestDefaultLayout(t *testing.T) {
 	}
 }
 
+func TestLeadingDotsNeverHideAFolderOrFile(t *testing.T) {
+	c := Default()
+	if got := c.MoviePath(Movie{Title: "...And Justice for All", Year: 1979}, ".mkv"); got != "And Justice for All (1979)/And Justice for All (1979).mkv" {
+		t.Fatalf("movie: %q", got)
+	}
+	if got := c.EpisodePath(Episode{SeriesTitle: ".hack//Sign", Season: 1, Episodes: []int{1}}, ".mkv"); got != "hack__Sign/Season 1/hack__Sign - S01E01.mkv" {
+		t.Fatalf("episode: %q", got)
+	}
+	c.MovieFile = "{Movie Title} - {Release Year}"
+	if got := c.MoviePath(Movie{Title: "Heat", Year: 1995}, ".mkv"); !strings.HasSuffix(got, "/Heat - 1995.mkv") {
+		t.Fatalf("dots inside the name must stay: %q", got)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	if errs := Default().Validate(); errs != nil {
 		t.Fatalf("default invalid: %v", errs)
