@@ -131,7 +131,7 @@ func (s *Service) runItem(ctx context.Context, it Item) error {
 func (s *Service) moveFiles(ctx context.Context, it Item) (note string, err error) {
 	subs := s.sidecars(ctx, it.OldPath, it.NewPath)
 	preview := []planned{{PreviewItem: PreviewItem{OldPath: it.OldPath, NewPath: it.NewPath, Subtitles: subs}}}
-	markConflicts(preview)
+	markConflicts(ctx, preview)
 	// Only a clash is refused up front: a missing main file is the recovery case.
 	if c := preview[0].Conflict; c != "" && c != "the library file is missing on disk" {
 		return "", fmt.Errorf("%w: %s", ErrConflict, c)

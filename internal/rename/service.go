@@ -311,11 +311,21 @@ func (s *Service) plan(ctx context.Context, mediaType string, titleID int64, tar
 			out = append(out, p)
 		}
 	}
-	markConflicts(out)
+	markConflicts(ctx, out)
 	return out, nil
 }
 
-func markConflicts(items []planned) {
+// occupied reports whether newPath holds a file that is not oldPath's: neither
+// the same inode nor a byte-identical copy left by an interrupted move.
+func occupied(ctx context.Context, oldPath, newPath string, oi, ni os.FileInfo) bool {
+	if os.SameFile(oi, ni) {
+		return false
+	}
+	same, err := sameContent(ctx, oldPath, newPath)
+	return err != nil || !same
+}
+
+func markConflicts(ctx context.Context, items []planned) {
 	targets := map[string]int{}
 	for _, p := range items {
 		targets[p.NewPath]++
@@ -329,7 +339,7 @@ func markConflicts(items []planned) {
 			p.Conflict = "another file would get the same name"
 		case oerr != nil && nerr != nil:
 			p.Conflict = "the library file is missing on disk"
-		case oerr == nil && nerr == nil && !os.SameFile(oi, ni):
+		case oerr == nil && nerr == nil && occupied(ctx, p.OldPath, p.NewPath, oi, ni):
 			p.Conflict = "a different file already exists at the new path"
 		}
 		if p.Conflict != "" {
@@ -338,7 +348,7 @@ func markConflicts(items []planned) {
 		for _, sub := range p.Subtitles {
 			so, e1 := os.Lstat(sub.Old)
 			sn, e2 := os.Lstat(sub.New)
-			if e1 == nil && e2 == nil && !os.SameFile(so, sn) {
+			if e1 == nil && e2 == nil && occupied(ctx, sub.Old, sub.New, so, sn) {
 				p.Conflict = "a different file already exists at " + sub.New
 				break
 			}

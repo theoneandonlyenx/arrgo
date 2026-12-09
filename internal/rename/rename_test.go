@@ -523,3 +523,74 @@ func TestShowNeverClaimsTheMovieWithTheSameTMDbNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestResumeAfterCrossDeviceCopyBeforeSourceRemoval(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.svc.SetOps(Ops{SameDevice: func(string, string) bool { return false }})
+	job, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(f.movies2, "The Matrix (1999)", "The Matrix (1999).mkv")
+	wantBase := strings.TrimSuffix(want, ".mkv")
+	// The crash: the main file was copied into place but its source not yet
+	// removed, and the subtitle copy too.
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(ctx, f.oldFile, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(ctx, f.oldSub, wantBase+".en.srt"); err != nil {
+		t.Fatal(err)
+	}
+	f.resume()
+	job, _ = f.svc.Job(ctx, job.ID)
+	if job.State != "done" {
+		t.Fatalf("job = %+v", job)
+	}
+	if exists(f.oldFile) || exists(f.oldSub) || exists(f.oldNfo) || !exists(wantBase+".nfo") {
+		t.Fatal("sources not cleaned up")
+	}
+	if b, _ := os.ReadFile(want); string(b) != "movie-bytes" {
+		t.Fatal("movie lost")
+	}
+	if b, _ := os.ReadFile(f.download); string(b) != "movie-bytes" {
+		t.Fatal("download touched")
+	}
+	if got := f.str(`SELECT path FROM fulfillment_imported_media_files WHERE id=1`); got != want {
+		t.Fatalf("imported path %q", got)
+	}
+	if got := f.str(`SELECT path FROM subtitle_files WHERE id=1`); got != wantBase+".en.srt" {
+		t.Fatalf("subtitle path %q", got)
+	}
+}
+
+func TestResumeKeepsSourceWhenTheDestinationDiffersAtTheSameSize(t *testing.T) {
+	f := newFixture(t)
+	job, _ := f.svc.Apply(context.Background(), MediaMovie, 1)
+	write(t, f.newMain(), "MOVIE-BYTES")
+	f.resume()
+	job, _ = f.svc.Job(context.Background(), job.ID)
+	if job.State != "failed" || !exists(f.oldFile) || nlink(t, f.oldFile) != 2 {
+		t.Fatalf("job = %+v", job)
+	}
+	if b, _ := os.ReadFile(f.newMain()); string(b) != "MOVIE-BYTES" {
+		t.Fatal("destination overwritten")
+	}
+}
+
+func TestCopyWithWrongBytesIsRejected(t *testing.T) {
+	f := newFixture(t)
+	f.svc.SetOps(Ops{SameDevice: func(string, string) bool { return false }, Copy: func(_ context.Context, _, dst string) error {
+		write(t, dst, "MOVIE-BYTES")
+		return nil
+	}})
+	job, _ := f.svc.Move(context.Background(), MediaMovie, 1, f.movies2)
+	f.resume()
+	job, _ = f.svc.Job(context.Background(), job.ID)
+	if job.State != "failed" || !exists(f.oldFile) || nlink(t, f.oldFile) != 2 {
+		t.Fatalf("job = %+v", job)
+	}
+}
