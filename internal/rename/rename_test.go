@@ -74,8 +74,8 @@ func newFixture(t *testing.T) *fixture {
 	f.exec(`INSERT INTO fulfillment_intents (id, media_type, external_key, title, year, root_folder_path, state, created_at, updated_at) VALUES (1,'movie','tmdb:603','The Matrix',1999,?,'fulfilled','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.movies)
 	f.exec(`INSERT INTO fulfillment_search_runs (id, intent_id, trigger, query, state, started_at) VALUES (1,1,'t','q','done','2026-01-01T00:00:00Z')`)
 	f.exec(`INSERT INTO fulfillment_release_candidates (id, search_run_id, info_hash, indexer, title) VALUES (1,1,'h','i','2026-01-01T00:00:00Z')`)
-	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, candidate_id, attempt_number, state) VALUES (1,1,1,1,'imported')`)
-	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (1,1,1,?,?,'hardlink',11,'done','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.download, f.oldFile)
+	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, candidate_id, attempt_number, state) VALUES (1,1,1,1,'attempt.imported')`)
+	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (1,1,1,?,?,'hardlink',11,'committed','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.download, f.oldFile)
 	f.exec(`INSERT INTO fulfillment_imported_media_files (id, intent_id, attempt_id, import_plan_id, source_path, path, size_bytes, mode, imported_at) VALUES (1,1,1,1,?,?,11,'hardlink','2026-01-01T00:00:00Z')`, f.download, f.oldFile)
 	f.exec(`INSERT INTO movies (id, tmdb_id, title, year, root_folder_path, fulfillment_intent_id) VALUES (1,603,'The Matrix',1999,?,1)`, f.movies)
 	f.exec(`INSERT INTO fulfillment_verified_media_files (id, intent_id, attempt_id, path, size_bytes, verified_at) VALUES (1,1,1,?,11,'2026-01-01T00:00:00Z')`, f.download)
@@ -453,8 +453,8 @@ func TestShowEpisodesAreFoundAndMovedWithTheirShow(t *testing.T) {
 	}
 	f.exec(`INSERT INTO fulfillment_intents (id, media_type, external_key, title, year, root_folder_path, state, created_at, updated_at) VALUES (2,'episode','tmdb:100:s01e02','Show S01E02',2020,?,'fulfilled','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.tv)
 	f.exec(`INSERT INTO fulfillment_intents (id, media_type, external_key, title, year, root_folder_path, state, created_at, updated_at) VALUES (3,'show','tmdb:100','Show',2020,?,'fulfilled','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.tv)
-	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, attempt_number, state) VALUES (2,2,1,'imported')`)
-	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (2,2,2,?,?,'hardlink',2,'done','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, dl, old)
+	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, attempt_number, state) VALUES (2,2,1,'attempt.imported')`)
+	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (2,2,2,?,?,'hardlink',2,'committed','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, dl, old)
 	f.exec(`INSERT INTO fulfillment_imported_media_files (id, intent_id, attempt_id, import_plan_id, source_path, path, size_bytes, mode, imported_at, episodes, show_tmdb_id) VALUES (2,2,2,2,?,?,2,'hardlink','2026-01-01T00:00:00Z','[{"Season":1,"Episode":2}]',100)`, dl, old)
 	f.exec(`INSERT INTO shows (id, tmdb_id, title, year, root_folder_path, fulfillment_intent_id) VALUES (1,100,'Show',2020,?,3)`, f.tv)
 	items, err := f.svc.Preview(ctx, MediaShow, 1)
@@ -475,6 +475,11 @@ func TestShowEpisodesAreFoundAndMovedWithTheirShow(t *testing.T) {
 	if _, err := roots.Create(ctx, rootfolders.Show, tv2); err != nil {
 		t.Fatal(err)
 	}
+	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, attempt_number, state) VALUES (6,2,2,'attempt.active')`)
+	if _, err := f.svc.Move(ctx, MediaShow, 1, tv2); !errors.Is(err, ErrConflict) {
+		t.Fatalf("episode download in flight err = %v", err)
+	}
+	f.exec(`UPDATE fulfillment_download_attempts SET state='attempt.cancelled' WHERE id=6`)
 	if _, err := f.svc.Move(ctx, MediaShow, 1, tv2); err != nil {
 		t.Fatal(err)
 	}
@@ -592,6 +597,27 @@ func TestCopyWithWrongBytesIsRejected(t *testing.T) {
 	job, _ = f.svc.Job(context.Background(), job.ID)
 	if job.State != "failed" || !exists(f.oldFile) || nlink(t, f.oldFile) != 2 {
 		t.Fatalf("job = %+v", job)
+	}
+}
+
+func TestMoveRefusesWhileADownloadOrImportIsInFlight(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.exec(`INSERT INTO fulfillment_download_attempts (id, intent_id, attempt_number, state) VALUES (5,1,2,'attempt.verified')`)
+	if _, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "in progress") {
+		t.Fatalf("live attempt err = %v", err)
+	}
+	f.exec(`UPDATE fulfillment_download_attempts SET state='attempt.imported' WHERE id=5`)
+	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (5,1,5,'/dl/x.mkv','/movies/x.mkv','hardlink',1,'planned','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`)
+	if _, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2); !errors.Is(err, ErrConflict) {
+		t.Fatalf("open import plan err = %v", err)
+	}
+	if f.str(`SELECT root_folder_path FROM movies WHERE id=1`) != f.movies || !exists(f.oldFile) {
+		t.Fatal("refused move changed state")
+	}
+	f.exec(`UPDATE fulfillment_import_plans SET state='committed' WHERE id=5`)
+	if _, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2); err != nil {
+		t.Fatalf("move after the import finished: %v", err)
 	}
 }
 
