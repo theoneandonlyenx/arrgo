@@ -53,8 +53,12 @@ func NewScheduler(repo *Repository, clock Clock) *Scheduler {
 		clock:     clock,
 		handlers:  map[string]WorkHandler{},
 		recurring: map[string]RecurringWorkHandler{},
-		lease:     30 * time.Second,
-		poll:      5 * time.Second,
+		// Long enough for the slowest pass (paced indexer searches, a library scan).
+		// Handlers run serially and finishing a lost lease is discarded, so a short
+		// lease re-ran every job that outlived it and every item queued behind it.
+		// A crashed process's claims are released on the next Start instead.
+		lease: 30 * time.Minute,
+		poll:  5 * time.Second,
 		backoff: func(attempt int) time.Duration {
 			d := 5 * time.Second
 			for i := 1; i < attempt; i++ {
@@ -280,6 +284,9 @@ func (s *Scheduler) Start() {
 		return
 	}
 	s.started = true
+	// One ArrGo process owns the queue, so any claim still held at start was left
+	// by a process that died mid-handler; run it again now.
+	_, _ = s.repo.ReleaseAllClaims(s.clock.Now())
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), schedulerContextKey{}, s))
 	s.cancel = cancel
 	tasks := append([]func(context.Context){}, s.onStart...)
