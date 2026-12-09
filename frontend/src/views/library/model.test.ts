@@ -14,7 +14,7 @@ test('a movie with a file is in the library; one without is wanted', () => {
 
 test('an active download shows its percentage; unhealthy ones need you', () => {
     expect(movieTile(movie(), [row()])).toMatchObject({ state: 'downloading', label: 'Downloading 72%', progress: 72 });
-    const sick = row({ attempt: { progress: 0.1, healthState: 'stalled' } as DownloadRow['attempt'] });
+    const sick = row({ attempt: { progress: 0.1, healthState: 'suspect' } as DownloadRow['attempt'] });
     expect(movieTile(movie(), [sick]).state).toBe('needs');
     expect(movieTile(movie({ intentState: 'intent.needs_attention' })).label).toBe('Needs you');
 });

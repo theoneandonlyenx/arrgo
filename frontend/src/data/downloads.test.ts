@@ -10,7 +10,7 @@ afterEach(() => { spyOn(API.movies, 'operate').mockRestore(); });
 test('puts every row in exactly one bucket and sorts done newest first', () => {
     const b = bucket([
         row({ intentId: 1, state: 'intent.needs_attention', active: false }),
-        row({ intentId: 2, attempt: { number: 1, state: 'attempt.active', reason: '', progress: 0.2, healthState: 'stalled' } }),
+        row({ intentId: 2, attempt: { number: 1, state: 'attempt.active', reason: '', progress: 0.2, healthState: 'suspect' } }),
         row({ intentId: 3 }),
         row({ intentId: 4, state: 'intent.fulfilled', active: false, finishedAt: '2026-11-30T10:00:00Z' }),
         row({ intentId: 5, state: 'intent.cancelled', active: false, finishedAt: '2026-11-29T10:00:00Z' }),
@@ -45,4 +45,11 @@ test('runAction reports a stale version as "stale" and refuses rows without a ve
     spyOn(API.movies, 'operate').mockRejectedValue(new Error('version is stale'));
     await expect(runAction(row({ movie: { id: 7, title: 'Dune', year: 2021 }, version: 4 }), 'retry')).rejects.toThrow('stale');
     await expect(runAction(row({ movie: { id: 7, title: 'Dune', year: 2021 } }), 'retry')).rejects.toThrow();
+});
+
+test('grace and finished health states are not a problem for the user', () => {
+    for (const healthState of ['waiting', 'complete']) {
+        expect(needsYou(row({ attempt: { number: 1, state: 'attempt.active', reason: '', progress: 0.1, healthState } }))).toBe(false);
+    }
+    expect(needsYou(row({ attempt: { number: 1, state: 'attempt.active', reason: '', progress: 0.1, healthState: 'failed' } }))).toBe(true);
 });

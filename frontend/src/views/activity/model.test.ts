@@ -20,7 +20,7 @@ test('a live observation updates the matching row and reports unknown rows', () 
 
 test('marks: signal for failures and health trouble, live for moving, ok for available', () => {
     expect(markOf(row({ state: 'intent.needs_attention', active: false }))).toBe('signal');
-    expect(markOf(row({ attempt: attempt({ healthState: 'stalled' }) }))).toBe('signal');
+    expect(markOf(row({ attempt: attempt({ healthState: 'suspect' }) }))).toBe('signal');
     expect(markOf(row())).toBe('live');
     expect(markOf(row({ state: 'intent.fulfilled', active: false }))).toBe('ok');
     expect(markOf(row({ state: 'intent.cancelled', active: false }))).toBe('mute');
@@ -44,7 +44,7 @@ test('finished rows say when, and rows without an attempt say what is next', () 
 
 test('telemetry lists client facts, health and decisions as plain lines', () => {
     const r = row({
-        attempt: attempt({ downloadState: 'active', speed: 1024, seeds: 4, peers: 9, ratio: 1.234, healthState: 'stalled', healthReason: 'stale_activity' }),
+        attempt: attempt({ downloadState: 'active', speed: 1024, seeds: 4, peers: 9, ratio: 1.234, healthState: 'suspect', healthReason: 'stale_activity' }),
         automationPaused: true,
         switchDecisions: [{ kind: 'hard_exclude', fromRelease: 'A', toRelease: 'B', fromScore: 1, toScore: 3, margin: 2, activationState: 'activated', occurredAt: '2026-01-01T00:00:00Z' }],
     });
