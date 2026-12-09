@@ -89,6 +89,11 @@ func (e *Engine) applyOnRepository(repo *Repository, cmd TransitionCommand, enti
 	if err := ValidateTransition(State(from), cmd.To, cmd.Reason); err != nil {
 		return nil, TransitionResult{}, err
 	}
+	if entityType == EntityIntent && cmd.Reason == ReasonQualityUpgradeAbandoned {
+		if err := requireAbandonableUpgrade(repo, cmd.EntityID); err != nil {
+			return nil, TransitionResult{}, err
+		}
+	}
 	now := e.clock.Now()
 	if err := e.casEntity(repo, entityType, cmd.EntityID, current, from, string(cmd.To), cmd.Reason, cmd.FinishedAt, cmd.ErrorMsg, now); err != nil {
 		return nil, TransitionResult{}, err
@@ -99,6 +104,25 @@ func (e *Engine) applyOnRepository(repo *Repository, cmd TransitionCommand, enti
 	}
 	entity, err := e.loadEntityTx(repo, entityType, cmd.EntityID)
 	return entity, TransitionResult{Applied: true, Transition: tr}, err
+}
+
+// requireAbandonableUpgrade guards the one path to fulfilled that skips
+// verifying: the intent must have left fulfilled for a quality upgrade and still
+// own an imported attempt, so the file it returns to was verified before.
+func requireAbandonableUpgrade(repo *Repository, intentID int64) error {
+	upgrading, err := repo.InQualityUpgrade(intentID)
+	if err != nil {
+		return err
+	}
+	var imported int
+	if err := repo.exec().QueryRow(`SELECT COUNT(*) FROM fulfillment_download_attempts WHERE intent_id=? AND state=?`, intentID, string(AttemptImported)).Scan(&imported); err != nil {
+		return fmt.Errorf("check imported attempt: %w", err)
+	}
+	if !upgrading || imported == 0 {
+		return &CommandError{Kind: ErrKindInvalidTransition, EntityType: EntityIntent, EntityID: intentID, To: string(IntentFulfilled), Reason: ReasonQualityUpgradeAbandoned,
+			Message: "only a failed quality upgrade with an imported file can return to fulfilled"}
+	}
+	return nil
 }
 
 func NewEngine(repo *Repository, clock Clock, events EventPublisher) *Engine {
@@ -708,6 +732,11 @@ func (e *Engine) applyWith(cmd TransitionCommand, entityType EntityType, after f
 		from := e.entityState(current)
 		if verr := ValidateTransition(State(from), cmd.To, cmd.Reason); verr != nil {
 			return &CommandError{Kind: ErrKindInvalidTransition, EntityType: entityType, EntityID: cmd.EntityID, From: from, To: string(cmd.To), Reason: cmd.Reason, Message: verr.Error()}
+		}
+		if entityType == EntityIntent && cmd.Reason == ReasonQualityUpgradeAbandoned {
+			if err := requireAbandonableUpgrade(tx, cmd.EntityID); err != nil {
+				return err
+			}
 		}
 		if err := e.casEntity(tx, entityType, cmd.EntityID, current, from, string(cmd.To), cmd.Reason, cmd.FinishedAt, cmd.ErrorMsg, now); err != nil {
 			return err

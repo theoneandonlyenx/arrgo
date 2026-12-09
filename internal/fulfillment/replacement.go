@@ -115,7 +115,19 @@ func (e *Engine) ReplaceFailedAttempt(cmd ReplacementCommand) (*ReplacementResul
 		}
 
 		outcome := &ReplacementOutcome{OriginatingAttemptID: original.ID, RemovalState: "pending", CreatedAt: now, UpdatedAt: now}
-		entry, err := tx.NextEligibleReplacementCandidate(intent.ID, now)
+		upgrading, err := tx.InQualityUpgrade(intent.ID)
+		if err != nil {
+			return err
+		}
+		var entry *CandidateReservoirEntry
+		if upgrading {
+			// The next reservoir entry is not checked against the current file and can be a
+			// downgrade; the retry controller returns the intent to the file it already has.
+			err = ErrNotFound
+			outcome.LastError = "quality upgrade failed; keeping the current file"
+		} else {
+			entry, err = tx.NextEligibleReplacementCandidate(intent.ID, now)
+		}
 		if errors.Is(err, ErrNotFound) {
 			outcome.SelectionState = "exhausted"
 		} else if err != nil {
