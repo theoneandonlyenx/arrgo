@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,7 +13,8 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/fulfillment"
 )
 
-func TestContentVerificationUsesQBittorrentProtocolFileEvidence(t *testing.T) {
+func newProtocolVerification(t *testing.T) (*fulfillment.Repository, *fulfillment.DownloadAttempt, *QBittorrent, *fulfillment.ContentVerifier) {
+	t.Helper()
 	db, err := database.New(config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "verification.db")})
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +54,11 @@ func TestContentVerificationUsesQBittorrentProtocolFileEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return repo, attempt, q, verifier
+}
+
+func TestContentVerificationUsesQBittorrentProtocolFileEvidence(t *testing.T) {
+	repo, attempt, _, verifier := newProtocolVerification(t)
 	if err := verifier.Verify(context.Background(), attempt.ID, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -62,5 +69,19 @@ func TestContentVerificationUsesQBittorrentProtocolFileEvidence(t *testing.T) {
 	if err != nil || verified.State != fulfillment.AttemptVerified {
 		results, resultsErr := repo.ListVerificationResults(attempt.ID)
 		t.Fatalf("attempt = %#v, %v; result = %+v, %v", verified, err, results[0], resultsErr)
+	}
+}
+
+// A 404 from qBittorrent is a misrouted request, not a missing torrent:
+// verification must wait for the downloader, never reject the download.
+func TestContentVerificationTreatsQBittorrent404AsUnavailable(t *testing.T) {
+	repo, attempt, q, verifier := newProtocolVerification(t)
+	q.SetInfoStatus(http.StatusNotFound)
+	if err := verifier.Verify(context.Background(), attempt.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetAttempt(attempt.ID)
+	if err != nil || got.State != fulfillment.AttemptVerifying {
+		t.Fatalf("attempt after 404 = %#v, %v; want still verifying", got, err)
 	}
 }

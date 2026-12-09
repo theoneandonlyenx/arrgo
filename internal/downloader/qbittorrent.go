@@ -182,7 +182,7 @@ func (c *QBittorrentClient) GetFiles(ctx context.Context, hash string) ([]FileIn
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, statusError("get_files", resp.StatusCode)
+		return nil, c.hashStatusError(ctx, "get_files", hash, resp.StatusCode)
 	}
 	var raw []qbTorrentFile
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
@@ -216,7 +216,7 @@ func (c *QBittorrentClient) Remove(ctx context.Context, hash string, opts Remove
 
 func (c *QBittorrentClient) Pause(ctx context.Context, hashes ...string) error {
 	err := c.controlPost(ctx, "pause", "/torrents/pause", hashes)
-	if KindOf(err) != ErrKindNotFound {
+	if !errors.Is(err, errStatusNotFound) {
 		return err
 	}
 	// qBittorrent 5 renamed pause/resume to stop/start; try the v4 path first and
@@ -226,7 +226,7 @@ func (c *QBittorrentClient) Pause(ctx context.Context, hashes ...string) error {
 
 func (c *QBittorrentClient) Resume(ctx context.Context, hashes ...string) error {
 	err := c.controlPost(ctx, "resume", "/torrents/resume", hashes)
-	if KindOf(err) != ErrKindNotFound {
+	if !errors.Is(err, errStatusNotFound) {
 		return err
 	}
 	return c.controlPost(ctx, "resume", "/torrents/start", hashes)
@@ -314,7 +314,7 @@ func (c *QBittorrentClient) SetFilePriority(ctx context.Context, hash string, in
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return statusError("set_file_priority", resp.StatusCode)
+		return c.hashStatusError(ctx, "set_file_priority", hash, resp.StatusCode)
 	}
 	return nil
 }
@@ -326,7 +326,7 @@ func (c *QBittorrentClient) Trackers(ctx context.Context, hash string) ([]Tracke
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, statusError("trackers", resp.StatusCode)
+		return nil, c.hashStatusError(ctx, "trackers", hash, resp.StatusCode)
 	}
 	var raw []qbTracker
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
@@ -505,10 +505,15 @@ func normalizeFilePriority(p int) FilePriority {
 	}
 }
 
+// errStatusNotFound marks an HTTP 404. It is not proof a torrent is absent:
+// /torrents/info answers [] for an unknown hash, so a 404 usually means a wrong
+// base URL or a restarting proxy.
+var errStatusNotFound = errors.New("http status 404")
+
 func statusError(op string, code int) error {
 	switch {
 	case code == http.StatusNotFound:
-		return &Error{Kind: ErrKindNotFound, Op: op, Msg: "torrent not found"}
+		return &Error{Kind: ErrKindUnavailable, Op: op, Msg: "endpoint not found (status 404)", Err: errStatusNotFound}
 	case code == http.StatusBadRequest:
 		return &Error{Kind: ErrKindRejected, Op: op, Msg: fmt.Sprintf("rejected with status %d", code)}
 	case code >= http.StatusInternalServerError:
@@ -516,6 +521,23 @@ func statusError(op string, code int) error {
 	default:
 		return &Error{Kind: ErrKindUnavailable, Op: op, Msg: fmt.Sprintf("unexpected status %d", code)}
 	}
+}
+
+// hashStatusError types a failed per-hash request. qBittorrent answers 404 for
+// an unknown hash on these endpoints, but so does a misrouted request, so a
+// 404 is not_found only when /torrents/info confirms the hash is absent.
+func (c *QBittorrentClient) hashStatusError(ctx context.Context, op, hash string, code int) error {
+	if code != http.StatusNotFound {
+		return statusError(op, code)
+	}
+	list, err := c.list(ctx, []string{hash})
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		return &Error{Kind: ErrKindNotFound, Op: op, Msg: "torrent not found"}
+	}
+	return statusError(op, code)
 }
 
 func classify(op string, err error) error {
