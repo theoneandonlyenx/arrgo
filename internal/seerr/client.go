@@ -95,9 +95,11 @@ func (c *ManagedClient) CancelRequest(ctx context.Context, server fulfillment.Ex
 		c.record(config, err)
 		return err
 	}
-	if err := c.gate(config); err != nil {
-		c.record(config, err)
-		return err
+	if !c.hasOperation(ctx) {
+		if err := c.gate(config); err != nil {
+			c.record(config, err)
+			return err
+		}
 	}
 	version, err := client.TestConnection(ctx, config.BaseURL, config.MinimumVersionMajor)
 	if err != nil {
@@ -118,9 +120,11 @@ func (c *ManagedClient) DeleteMedia(ctx context.Context, server fulfillment.Exte
 		c.record(config, err)
 		return err
 	}
-	if err := c.gate(config); err != nil {
-		c.record(config, err)
-		return err
+	if !c.hasOperation(ctx) {
+		if err := c.gate(config); err != nil {
+			c.record(config, err)
+			return err
+		}
 	}
 	version, err := client.TestConnection(ctx, config.BaseURL, config.MinimumVersionMajor)
 	if err != nil {

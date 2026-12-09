@@ -2,6 +2,7 @@ package shows
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,6 +40,78 @@ func (s *removalSeerr) CancelRequest(context.Context, fulfillment.ExternalServer
 func (s *removalSeerr) DeleteMedia(_ context.Context, _ fulfillment.ExternalServer, id string) error {
 	s.media = append(s.media, id)
 	return nil
+}
+
+type gatedOperation struct{}
+
+// gatedRemovalSeerr mimics the managed Seerr client: every call outside an
+// operation takes a rate-limit slot, and a second one in the same instant is refused.
+type gatedRemovalSeerr struct {
+	removalSeerr
+	gates int
+}
+
+func (g *gatedRemovalSeerr) gate(ctx context.Context) error {
+	if ctx.Value(gatedOperation{}) != nil {
+		return nil
+	}
+	if g.gates++; g.gates > 1 {
+		return &fulfillment.ExternalRequestError{Kind: fulfillment.ExternalRequestRateLimited, Op: "gate"}
+	}
+	return nil
+}
+
+func (g *gatedRemovalSeerr) BeginOperation(ctx context.Context) (context.Context, error) {
+	if err := g.gate(ctx); err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, gatedOperation{}, true), nil
+}
+
+func (g *gatedRemovalSeerr) DeleteMedia(ctx context.Context, server fulfillment.ExternalServer, id string) error {
+	if err := g.gate(ctx); err != nil {
+		return err
+	}
+	return g.removalSeerr.DeleteMedia(ctx, server, id)
+}
+
+func TestRemoveShowClearsEverySeerrRequestUnderOneRateLimitSlot(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	clock := &lifecycleClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	svc := NewService(db, &config.Config{}, newLifecycleTMDb(t), nil, nil, nil, nil)
+	configureLifecycle(t, svc, clock)
+	show := &Show{TmdbID: 1396, Title: "Breaking Bad", Year: 2008, Status: "Ended", Monitored: true, MonitoringMode: MonitoringModeAll, WatchOrder: WatchOrderStandard, RootFolderPath: t.TempDir()}
+	if _, err := svc.lifecycle.Upsert(show); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.lifecycle.ReconcileWanted(show.ID); err != nil {
+		t.Fatal(err)
+	}
+	intents := mustShowEpisodeIntents(t, svc.lifecycle.engine)
+	if len(intents) < 2 {
+		t.Fatalf("intents = %d, want at least two episodes", len(intents))
+	}
+	repo := svc.lifecycle.fulfillmentRepo
+	server, err := repo.EnsureExternalServer(&fulfillment.ExternalServer{Source: "seerr", ServerKey: "primary", BaseURL: "http://seerr:5055", CreatedAt: clock.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, intent := range intents[:2] {
+		if err := repo.CreateExternalLink(&fulfillment.ExternalLink{IntentID: intent.ID, ServerID: server.ID, Source: "seerr", RequestID: fmt.Sprint(70 + i), MediaID: fmt.Sprint(40 + i), LastSyncAt: clock.now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seerr := &gatedRemovalSeerr{}
+	svc.ConfigureRemoval(nil, seerr)
+
+	result, err := svc.Remove(context.Background(), show.ID, RemoveOptions{CancelSeerr: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 0 || len(seerr.media) != 2 || seerr.gates != 1 {
+		t.Fatalf("warnings = %v, media deletes = %v, gates = %d; want both deletes under one slot", result.Warnings, seerr.media, seerr.gates)
+	}
 }
 
 func TestRemoveShowWithFilesFreesTheSpaceAndClearsSeerr(t *testing.T) {
