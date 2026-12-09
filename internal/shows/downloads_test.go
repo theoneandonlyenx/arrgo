@@ -113,3 +113,18 @@ func TestDownloadsScopesIncludeEpisodeRows(t *testing.T) {
 		t.Fatal("invalid scope accepted")
 	}
 }
+
+func TestDownloadsShowEpisodesThatNeedTheUserBeforeAnyDownload(t *testing.T) {
+	svc, db := newOperationService(t)
+	_ = seedOperationShow(t, svc, 73)
+	seedEpisodeIntent(t, db, 73, 1, 1, fulfillment.IntentNeedsAttention, fulfillment.ReasonNeedsAttentionNoCandidates, 3)
+	seedEpisodeIntent(t, db, 73, 1, 2, fulfillment.IntentWanted, fulfillment.ReasonIntentCreated, 3)
+
+	rows, err := svc.Downloads("active", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Episode == nil || rows[0].Episode.Episode != 1 || rows[0].Attempt != nil {
+		t.Fatalf("active rows = %#v, want only the episode that needs the user, with no attempt", rows)
+	}
+}
