@@ -540,3 +540,61 @@ func TestRemovalKeepsADownloadAnotherTitleStillUses(t *testing.T) {
 		t.Fatalf("deletions = %#v, want the shared download kept", dl.Deletions)
 	}
 }
+
+type gatedOperation struct{}
+
+// gatedSeerr mimics the managed Seerr client: every call outside an operation
+// takes a rate-limit slot, and a second slot in the same instant is refused.
+type gatedSeerr struct {
+	*remoteCancellationClient
+	gates int
+}
+
+func (g *gatedSeerr) gate(ctx context.Context) error {
+	if ctx.Value(gatedOperation{}) != nil {
+		return nil
+	}
+	if g.gates++; g.gates > 1 {
+		return &fulfillment.ExternalRequestError{Kind: fulfillment.ExternalRequestRateLimited, Op: "gate"}
+	}
+	return nil
+}
+
+func (g *gatedSeerr) BeginOperation(ctx context.Context) (context.Context, error) {
+	if err := g.gate(ctx); err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, gatedOperation{}, true), nil
+}
+
+func (g *gatedSeerr) ListRequests(ctx context.Context, server fulfillment.ExternalServer) ([]fulfillment.ExternalRequest, error) {
+	if err := g.gate(ctx); err != nil {
+		return nil, err
+	}
+	return g.remoteCancellationClient.ListRequests(ctx, server)
+}
+
+func (g *gatedSeerr) DeleteMedia(ctx context.Context, server fulfillment.ExternalServer, mediaID string) error {
+	if err := g.gate(ctx); err != nil {
+		return err
+	}
+	return g.remoteCancellationClient.DeleteMedia(ctx, server, mediaID)
+}
+
+func TestRemovalCancelsSeerrUnderOneRateLimitSlot(t *testing.T) {
+	service, _, fulfillRepo, movie := setupRemoval(t)
+	linkSeerrRequest(t, fulfillRepo, movie, service.clock.Now())
+	remote := &gatedSeerr{remoteCancellationClient: &remoteCancellationClient{requests: map[string]fulfillment.ExternalRequest{"12": {ID: "12", MediaID: "99"}}}}
+	service.ConfigureExternalRequestCancellation(nil, remote)
+	op, err := service.Preview(movie.ID, RemovalOptions{CancelSeerrRequest: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.Execute(context.Background(), op.ID, op.ConfirmationToken)
+	if err != nil || result.State != "completed" {
+		t.Fatalf("result = %#v, %v; want the cancellation confirmed", result, err)
+	}
+	if len(remote.mediaDeletes) != 1 || remote.mediaDeletes[0] != "99" || remote.gates != 1 {
+		t.Fatalf("media deletes = %v, gates = %d; want one delete under one slot", remote.mediaDeletes, remote.gates)
+	}
+}

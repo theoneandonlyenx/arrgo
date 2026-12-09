@@ -309,3 +309,48 @@ func TestClientDeletesMediaItem(t *testing.T) {
 		t.Fatalf("request = %s %s token=%q", method, path, token)
 	}
 }
+
+func TestManagedClientCancellationSharesOneGate(t *testing.T) {
+	deleted := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/status":
+			_, _ = w.Write([]byte(`{"version":"3.0.0"}`))
+		case r.URL.Path == "/api/v1/request" && deleted:
+			_, _ = w.Write([]byte(`{"pageInfo":{"page":1,"pages":1},"results":[]}`))
+		case r.URL.Path == "/api/v1/request":
+			_, _ = w.Write([]byte(`{"pageInfo":{"page":1,"pages":1},"results":[{"id":12,"status":2,"media":{"id":99,"tmdbId":42}}]}`))
+		case r.URL.Path == "/api/v1/media/99" && r.Method == http.MethodDelete:
+			deleted = true
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/api/v1/request/12" && r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Fatalf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	// Every gate after the first lands inside the rate-limit spacing.
+	source := &managedSource{config: fulfillment.SeerrIntegrationRuntimeConfig{SeerrIntegration: fulfillment.SeerrIntegration{BaseURL: server.URL, Enabled: true, TimeoutSeconds: 3, MinimumVersionMajor: 3, RateLimitSeconds: 1}, APIKey: "secret"},
+		gateErrors: []error{nil, fulfillment.ErrRateLimited, fulfillment.ErrRateLimited, fulfillment.ErrRateLimited}}
+	client := NewManagedClient(source, server.Client())
+	ctx, err := client.BeginOperation(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ListRequests(ctx, fulfillment.ExternalServer{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.DeleteMedia(ctx, fulfillment.ExternalServer{}, "99"); err != nil {
+		t.Fatalf("delete inside the operation: %v", err)
+	}
+	if err := client.CancelRequest(ctx, fulfillment.ExternalServer{}, "12"); err != nil {
+		t.Fatalf("cancel inside the operation: %v", err)
+	}
+	if _, err := client.ListRequests(ctx, fulfillment.ExternalServer{}); err != nil {
+		t.Fatal(err)
+	}
+	if !deleted || source.gates != 1 {
+		t.Fatalf("deleted=%v gates=%d, want the delete sent under one gate", deleted, source.gates)
+	}
+}
