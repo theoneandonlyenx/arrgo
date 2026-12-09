@@ -143,7 +143,11 @@ func (h *Handler) handleUpdateSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	show := &detail.Show
-	if req.Monitor != "" || len(req.Seasons) > 0 {
+	// GET /series projects ArrGo's own mode as "monitor", and Seerr PUTs the whole
+	// series back when it requests more seasons. An echoed ArrGo mode (next,
+	// start_from, picked...) is not a Sonarr value and must not be re-mapped.
+	echoed := req.Monitor != "" && req.Monitor == string(show.MonitoringMode)
+	if !echoed && (req.Monitor != "" || len(req.Seasons) > 0) {
 		show.MonitoringMode = monitoringModeFromSonarr(req.Monitor, req.Seasons)
 	}
 	if req.QualityProfileID != 0 {
