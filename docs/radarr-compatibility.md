@@ -74,7 +74,9 @@ existing TMDb ID is refreshed and returns `200`.
 file through ArrGo's explicit removal and leaves the row unmonitored; without
 `deleteFiles` it only cancels automation. `addImportExclusion=true` adds the
 exclusion after the removal succeeds. Re-requesting a removed movie (Seerr's
-`PUT /movie` with `monitored: true`) revives it as wanted.
+`PUT /movie` with `monitored: true`) revives it as wanted. A removal still
+waiting on the downloader or Seerr stops at the re-request: its retry deletes
+nothing more, and it only ever touches downloads that existed when it began.
 
 Files and sizes appear only after a verified import is committed.
 
