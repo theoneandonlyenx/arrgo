@@ -237,7 +237,7 @@ func (s *InterventionService) Execute(ctx context.Context, actor Actor, cmd Inte
 			if err == nil {
 				if attempt.State != AttemptVerified {
 					err = &CommandError{Kind: ErrKindInvalidTransition, EntityType: EntityAttempt, EntityID: attempt.ID, Message: "attempt is not verified for import"}
-				} else {
+				} else if err = s.importer.ClearFailedPlan(attempt.ID); err == nil {
 					err = s.importer.Schedule(attempt)
 				}
 			}

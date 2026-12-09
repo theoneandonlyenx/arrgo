@@ -75,8 +75,9 @@ func (c *QualityImportCommitter) ValidateImport(_ context.Context, attemptID int
 	if err != nil {
 		return err
 	}
-	if profile == nil || attempt.SelectedProfileID != profile.ID || attempt.SelectedProfileVersion != profile.PolicyVersion {
-		return fmt.Errorf("episode quality profile changed before import")
+	// Judge the download against the profile as it is now; see the movie committer.
+	if profile == nil {
+		return fmt.Errorf("episode quality profile %d not found", show.QualityProfileID)
 	}
 	if attempt.CandidateID == 0 {
 		return fmt.Errorf("episode import has no candidate quality evidence")

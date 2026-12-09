@@ -49,8 +49,11 @@ func (c *QualityImportCommitter) ValidateImport(_ context.Context, attemptID int
 	if err != nil {
 		return err
 	}
-	if profile == nil || attempt.SelectedProfileID != profile.ID || attempt.SelectedProfileVersion != profile.PolicyVersion {
-		return fmt.Errorf("movie quality profile changed before import")
+	// Judge the download against the profile as it is now, not the version it was grabbed under:
+	// any profile or custom-format edit bumps the version, and refusing on that alone failed
+	// imports the current profile still wants, permanently.
+	if profile == nil {
+		return fmt.Errorf("movie quality profile %d not found", movie.QualityProfileID)
 	}
 	if attempt.CandidateID == 0 {
 		return fmt.Errorf("movie import has no candidate quality evidence")
