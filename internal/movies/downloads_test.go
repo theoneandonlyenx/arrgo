@@ -1,6 +1,7 @@
 package movies
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -220,5 +221,49 @@ func TestDownloadsInvalidScope(t *testing.T) {
 	svc := NewService(db, &config.Config{}, nil, nil, nil, nil, nil, nil)
 	if _, err := svc.Downloads("bogus", true, nil); err == nil {
 		t.Fatal("invalid scope accepted")
+	}
+}
+
+func TestDownloadsShowRequestsThatHaveNotReachedTheDownloader(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	svc := NewService(db, &config.Config{}, nil, nil, nil, nil, nil, nil)
+	repo := fulfillment.NewRepository(db.DB)
+	now := time.Now().UTC()
+	seed := func(tmdb int, title string, state fulfillment.IntentState, reason string, release time.Time) {
+		t.Helper()
+		movie := &Movie{TmdbID: tmdb, Title: title, Year: 2026, Monitored: true, QualityProfileID: 1, ReleaseAt: release, DigitalReleaseAt: release}
+		if err := svc.repo.Create(movie); err != nil {
+			t.Fatal(err)
+		}
+		intent := &fulfillment.Intent{MediaType: fulfillment.MediaTypeMovie, ExternalKey: fmt.Sprintf("tmdb:%d", tmdb), Title: title, Year: 2026, Monitored: true, State: state, Reason: reason, PolicyVersion: 1, CreatedAt: now, UpdatedAt: now}
+		if err := repo.CreateIntent(intent); err != nil {
+			t.Fatal(err)
+		}
+		movie.FulfillmentIntentID = intent.ID
+		if err := NewRepository(db).Update(movie); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(61, "Just Requested", fulfillment.IntentWanted, fulfillment.ReasonIntentCreated, now.Add(-365*24*time.Hour))
+	seed(62, "Nothing Found", fulfillment.IntentNeedsAttention, fulfillment.ReasonNeedsAttentionNoCandidates, now.Add(-365*24*time.Hour))
+	seed(63, "Not Out Yet", fulfillment.IntentWanted, fulfillment.ReasonIntentCreated, now.Add(90*24*time.Hour))
+
+	rows, err := svc.Downloads("active", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := map[string]bool{}
+	for _, row := range rows {
+		titles[row.Movie.Title] = true
+		if row.Attempt != nil {
+			t.Fatalf("row %q has an attempt it never made: %+v", row.Movie.Title, row.Attempt)
+		}
+	}
+	if !titles["Just Requested"] || !titles["Nothing Found"] {
+		t.Fatalf("active rows = %v, want the new request and the one that needs the user", titles)
+	}
+	if titles["Not Out Yet"] {
+		t.Fatal("a movie waiting for its release date is not something ArrGo is fetching yet")
 	}
 }

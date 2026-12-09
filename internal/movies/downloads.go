@@ -59,6 +59,17 @@ func (s *Service) Downloads(scope string, controlsAvailable bool, downloaderHeal
 		latest[attempt.IntentID] = attempt
 	}
 
+	// A request that has not reached the downloader yet still belongs here: it is
+	// searching, waiting for a retry, or needs the user (push links to these pages).
+	waiting, err := s.awaitingDownload(repo, latest)
+	if err != nil {
+		return nil, err
+	}
+	for _, intentID := range waiting {
+		order = append(order, intentID)
+		latest[intentID] = nil
+	}
+
 	rows := make([]DownloadRow, 0, len(order))
 	for _, intentID := range order {
 		row, ok, err := s.downloadRow(repo, intentID, latest[intentID], controlsAvailable, downloaderHealth)
@@ -101,6 +112,47 @@ func (s *Service) Downloads(scope string, controlsAvailable bool, downloaderHeal
 	return rows, nil
 }
 
+// awaitingDownload lists movie intents with no downloader attempt that ArrGo is
+// working on now: searching, grabbing, needing the user, or wanted and already
+// released. A wanted movie still waiting for its release date is left out.
+func (s *Service) awaitingDownload(repo *fulfillment.Repository, seen map[int64]*fulfillment.DownloadAttempt) ([]int64, error) {
+	intents, err := repo.ListIntents()
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, intent := range intents {
+		if intent.MediaType != fulfillment.MediaTypeMovie {
+			continue
+		}
+		if _, ok := seen[intent.ID]; ok {
+			continue
+		}
+		switch intent.State {
+		case fulfillment.IntentSearching, fulfillment.IntentAttempting, fulfillment.IntentNeedsAttention:
+			out = append(out, intent.ID)
+		case fulfillment.IntentWanted:
+			movie, err := s.repo.GetByFulfillmentIntentID(intent.ID)
+			if err != nil {
+				return nil, err
+			}
+			if movie == nil || !movie.Monitored {
+				continue
+			}
+			from, known := SearchableFrom(movie, 0)
+			if s.lifecycle != nil {
+				if from, known, err = s.lifecycle.searchableFrom(movie); err != nil {
+					return nil, err
+				}
+			}
+			if known && !from.After(time.Now()) {
+				out = append(out, intent.ID)
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, attempt *fulfillment.DownloadAttempt, controlsAvailable bool, downloaderHealth *fulfillment.DownloaderHealth) (*DownloadRow, bool, error) {
 	movie, err := s.repo.GetByFulfillmentIntentID(intentID)
 	if err != nil {
@@ -122,9 +174,11 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 		State:     string(intent.State),
 		Reason:    intent.Reason,
 		Version:   intent.PolicyVersion,
-		Active:    intentInFlight(intent.State) || attemptActive(attempt.State),
-		Actions:   []OperationAction{},
-		attemptID: attempt.ID,
+		Active:  intentInFlight(intent.State) || attempt != nil && attemptActive(attempt.State),
+		Actions: []OperationAction{},
+	}
+	if attempt != nil {
+		row.attemptID = attempt.ID
 	}
 	paused, err := repo.IsAutomationPaused(intent.ID)
 	if err != nil {
@@ -148,14 +202,17 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 	if err := decorateCandidateAvailability(repo, intent.ID, entries, attempt, row); err != nil {
 		return nil, false, err
 	}
-	row.Attempt, row.lastActivity, err = buildOperationAttempt(repo, attempt, reservoirEntryTitles(entries))
-	if err != nil {
-		return nil, false, err
+	row.lastActivity = intent.UpdatedAt
+	if attempt != nil {
+		row.Attempt, row.lastActivity, err = buildOperationAttempt(repo, attempt, reservoirEntryTitles(entries))
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	degraded := downloaderHealth != nil && downloaderHealth.State != "healthy"
 	row.Actions = projectActions(intent, paused, row.Attempt, candidates, controlsAvailable, degraded)
 
-	if !row.Active {
+	if !row.Active && attempt != nil {
 		row.finishedTime = terminalTime(repo, attempt, row.lastActivity)
 		if !row.finishedTime.IsZero() {
 			row.FinishedAt = row.finishedTime.Format(timeFormat)
