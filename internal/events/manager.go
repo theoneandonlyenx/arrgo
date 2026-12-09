@@ -44,10 +44,18 @@ type Manager struct {
 	subscribers []func(eventType string, payload interface{})
 }
 
+// writeWait bounds each write to a client: a stalled one (a suspended phone with a
+// full receive window) is dropped instead of freezing every client and Broadcast.
+const writeWait = 5 * time.Second
+
+// broadcastQueue keeps events in order without blocking callers; when it is full
+// an event is dropped, which pages tolerate because they also poll.
+const broadcastQueue = 256
+
 func NewManager() *Manager {
 	return &Manager{
 		clients:    make(map[*websocket.Conn]bool),
-		broadcast:  make(chan Event),
+		broadcast:  make(chan Event, broadcastQueue),
 		register:   make(chan *websocket.Conn),
 		unregister: make(chan *websocket.Conn),
 	}
@@ -98,6 +106,7 @@ func (m *Manager) broadcastToAll(event Event) {
 	}
 
 	for conn := range m.clients {
+		_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 		if err := conn.WriteMessage(websocket.TextMessage, message); err != nil {
 			log.Printf("Error sending message to client: %v", err)
 			conn.Close()
@@ -146,9 +155,11 @@ func (m *Manager) Broadcast(eventType string, payload interface{}) {
 	copy(subs, m.subscribers)
 	m.mutex.Unlock()
 
-	go func() {
-		m.broadcast <- Event{Type: eventType, Payload: payload}
-	}()
+	select {
+	case m.broadcast <- Event{Type: eventType, Payload: payload}:
+	default:
+		log.Printf("WebSocket event queue full; dropped %s", eventType)
+	}
 
 	for _, fn := range subs {
 		fn(eventType, payload)
