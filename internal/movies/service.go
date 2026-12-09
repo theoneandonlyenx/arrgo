@@ -139,9 +139,10 @@ func (s *Service) CancelCompatibility(ctx context.Context, id int) error {
 	if _, err := s.lifecycle.fulfillmentRepo.CancelWorkForIntent(intent.ID, s.lifecycle.clock.Now()); err != nil {
 		return err
 	}
+	// The policy version makes a delete after a re-request a new cancel, not a replay of the first.
 	_, _, err = s.lifecycle.engine.ApplyIntentTransition(fulfillment.TransitionCommand{
 		EntityID: intent.ID, To: fulfillment.IntentCancelled.State(), Reason: fulfillment.ReasonCancelledExternal,
-		Actor: fulfillment.Actor("external:radarr"), IdempotencyKey: fmt.Sprintf("radarr-delete:%d", id),
+		Actor: fulfillment.Actor("external:radarr"), IdempotencyKey: fmt.Sprintf("radarr-delete:%d:%d", id, intent.PolicyVersion),
 	})
 	return err
 }
