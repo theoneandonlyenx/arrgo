@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/theoneandonlyenx/arrgo/internal/database"
 	"github.com/theoneandonlyenx/arrgo/internal/fulfillment"
@@ -483,6 +484,9 @@ func (s *Service) create(ctx context.Context, kind, mediaType string, titleID in
 		if filepath.Clean(current) == target {
 			return nil, fmt.Errorf("%w: the title is already in %s", ErrInvalid, target)
 		}
+		if err := s.checkTargetRoot(ctx, target); err != nil {
+			return nil, err
+		}
 	}
 	if id, err := inFlight(ctx, s.db, kind, mediaType, titleID, target); err != nil || id > 0 {
 		if err != nil {
@@ -513,6 +517,40 @@ func (s *Service) create(ctx context.Context, kind, mediaType string, titleID in
 	default:
 	}
 	return s.Job(ctx, id)
+}
+
+// checkTargetRoot refuses a move into a root folder that is missing, not a
+// directory, not writable, or empty although the library has files under it.
+// The last is how an unmounted share looks: the bare mount point, which sits
+// on another disk, so the copies would fill it and the originals be deleted.
+func (s *Service) checkTargetRoot(ctx context.Context, root string) error {
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("%w: the root folder %s is not an accessible folder", ErrConflict, root)
+	}
+	probe, err := os.CreateTemp(root, ".arrgo-write-check-*")
+	if err != nil {
+		return fmt.Errorf("%w: the root folder %s is not writable: %v", ErrConflict, root, err)
+	}
+	_ = probe.Close()
+	_ = os.Remove(probe.Name())
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return fmt.Errorf("%w: the root folder %s cannot be read: %v", ErrConflict, root, err)
+	}
+	if len(entries) > 0 {
+		return nil
+	}
+	prefix := root + string(filepath.Separator)
+	var known int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fulfillment_imported_media_files WHERE removed_at IS NULL AND substr(path, 1, ?) = ?`,
+		utf8.RuneCountInString(prefix), prefix).Scan(&known); err != nil {
+		return fmt.Errorf("checking root folder %s: %w", root, err)
+	}
+	if known > 0 {
+		return fmt.Errorf("%w: the root folder %s is empty but the library has %d files in it; is the drive or share mounted?", ErrConflict, root, known)
+	}
+	return nil
 }
 
 // checkNoImportInFlight refuses a move while a download or import of the

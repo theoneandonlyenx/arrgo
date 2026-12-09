@@ -621,6 +621,45 @@ func TestMoveRefusesWhileADownloadOrImportIsInFlight(t *testing.T) {
 	}
 }
 
+func TestMoveRefusesAMissingUnwritableOrUnmountedTargetRoot(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	refused := func(what string) {
+		t.Helper()
+		if _, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2); !errors.Is(err, ErrConflict) {
+			t.Fatalf("%s: err = %v", what, err)
+		}
+		if f.str(`SELECT root_folder_path FROM movies WHERE id=1`) != f.movies || !exists(f.oldFile) {
+			t.Fatalf("%s: refused move changed state", what)
+		}
+	}
+	// An unmounted share: the bare mount point is empty, yet the library has a file there.
+	f.exec(`INSERT INTO fulfillment_intents (id, media_type, external_key, title, year, root_folder_path, state, created_at, updated_at) VALUES (9,'movie','tmdb:9','Other',2001,?,'fulfilled','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, f.movies2)
+	f.exec(`INSERT INTO fulfillment_import_plans (id, intent_id, attempt_id, source_path, destination_path, requested_mode, size_bytes, state, created_at, updated_at) VALUES (7,9,1,'/dl/o.mkv',?,'copy',1,'committed','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, filepath.Join(f.movies2, "Other (2001)", "Other (2001).mkv"))
+	f.exec(`INSERT INTO fulfillment_imported_media_files (id, intent_id, attempt_id, import_plan_id, source_path, path, size_bytes, mode, imported_at) VALUES (7,9,1,7,'/dl/o.mkv',?,1,'copy','2026-01-01T00:00:00Z')`, filepath.Join(f.movies2, "Other (2001)", "Other (2001).mkv"))
+	refused("empty mount point")
+	if entries, _ := os.ReadDir(f.movies2); len(entries) != 0 {
+		t.Fatal("the write check left a file behind")
+	}
+	if err := os.Chmod(f.movies2, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 { // root ignores the permission bits
+		refused("read-only root")
+	}
+	if err := os.Chmod(f.movies2, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(f.movies2); err != nil {
+		t.Fatal(err)
+	}
+	refused("missing root")
+	write(t, filepath.Join(f.movies2, "Other (2001)", "Other (2001).mkv"), "o")
+	if _, err := f.svc.Move(ctx, MediaMovie, 1, f.movies2); err != nil {
+		t.Fatalf("move to a mounted root: %v", err)
+	}
+}
+
 func TestRenameKeepsEachFileUnderItsCurrentRoot(t *testing.T) {
 	f := newFixture(t)
 	inOther := write(t, filepath.Join(f.movies2, "Matrix", "matrix.mkv"), "movie-bytes")
