@@ -458,6 +458,64 @@ func TestApplyPendingRestoreResumesAfterCrash(t *testing.T) {
 	}
 }
 
+func TestApplyPendingRestoreFailedSwapKeepsTheLiveDatabaseAndWAL(t *testing.T) {
+	e := newEnv(t)
+	valid := readFile(t, snapshot(t, e))
+	dbPath := filepath.Join(t.TempDir(), "arrgo.db")
+	live := map[string]string{dbPath: "live", dbPath + "-wal": "live wal", dbPath + "-shm": "live shm"}
+	for path, data := range live {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(dbPath+".restore", valid, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restore := backup.SetRenameFile(func(string, string) error { return errors.New("disk error") })
+	applied, err := backup.ApplyPendingRestore(dbPath)
+	restore()
+	if err == nil || applied {
+		t.Fatalf("apply = %v, %v", applied, err)
+	}
+	for path, data := range live {
+		if got, err := os.ReadFile(path); err != nil || string(got) != data {
+			t.Fatalf("%s = %q, %v after a failed swap", path, got, err)
+		}
+	}
+	// The next start retries and succeeds.
+	if applied, err := backup.ApplyPendingRestore(dbPath); err != nil || !applied {
+		t.Fatalf("retry = %v, %v", applied, err)
+	}
+	if got := string(readFile(t, dbPath)); got != string(valid) {
+		t.Fatal("db was not replaced by the staged file")
+	}
+	for _, leftover := range []string{dbPath + "-wal", dbPath + "-shm", dbPath + ".replaced", dbPath + ".replaced-wal"} {
+		if _, err := os.Stat(leftover); !os.IsNotExist(err) {
+			t.Fatalf("%s kept: %v", leftover, err)
+		}
+	}
+}
+
+func TestApplyPendingRestoreCleansUpAfterACrashPastTheSwap(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "arrgo.db")
+	for path, data := range map[string]string{dbPath: "restored", dbPath + ".replaced": "old", dbPath + ".replaced-wal": "old wal"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if applied, err := backup.ApplyPendingRestore(dbPath); err != nil || applied {
+		t.Fatalf("apply = %v, %v", applied, err)
+	}
+	if got := string(readFile(t, dbPath)); got != "restored" {
+		t.Fatalf("db = %q", got)
+	}
+	for _, leftover := range []string{dbPath + ".replaced", dbPath + ".replaced-wal"} {
+		if _, err := os.Stat(leftover); !os.IsNotExist(err) {
+			t.Fatalf("%s kept: %v", leftover, err)
+		}
+	}
+}
+
 func TestApplyPendingRestoreRejectsBadStagedFile(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "arrgo.db")
 	for path, data := range map[string]string{dbPath: "live", dbPath + ".restore": "garbage"} {

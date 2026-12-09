@@ -517,9 +517,9 @@ func LatestMigration() (int, error) {
 // ApplyPendingRestore swaps a staged restore into place. It must run before
 // the database is opened. Safe to re-run after a crash at any step.
 func ApplyPendingRestore(dbPath string) (bool, error) {
-	staged := dbPath + ".restore"
+	staged, aside := dbPath+".restore", dbPath+".replaced"
 	if _, err := os.Stat(staged); errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, finishReplaced(dbPath, aside)
 	} else if err != nil {
 		return false, fmt.Errorf("checking staged restore: %w", err)
 	}
@@ -530,15 +530,59 @@ func ApplyPendingRestore(dbPath string) (bool, error) {
 		}
 		return false, nil
 	}
-	// The old WAL belongs to the replaced file; replaying it onto the restored
-	// one would corrupt it.
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.Remove(dbPath + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, fmt.Errorf("removing old %s file: %w", suffix, err)
+	// The old WAL belongs to the replaced file and replaying it onto the
+	// restored one would corrupt it, but it also holds the live database's
+	// latest commits. So the live set moves aside together, and only once the
+	// restored file is in place is it deleted; a failed swap puts it back.
+	if err := moveDBSet(dbPath, aside); err != nil {
+		if rerr := moveDBSet(aside, dbPath); rerr != nil {
+			return false, fmt.Errorf("moving the live database aside: %w (putting it back failed too, it is at %s: %v)", err, aside, rerr)
 		}
+		return false, fmt.Errorf("moving the live database aside: %w", err)
 	}
-	if err := os.Rename(staged, dbPath); err != nil {
+	if err := renameFile(staged, dbPath); err != nil {
+		if rerr := moveDBSet(aside, dbPath); rerr != nil {
+			return false, fmt.Errorf("applying staged restore: %w (putting the live database back failed, it is at %s: %v)", err, aside, rerr)
+		}
 		return false, fmt.Errorf("applying staged restore: %w", err)
 	}
-	return true, nil
+	return true, removeDBSet(aside)
+}
+
+// renameFile is os.Rename; tests replace it to make the swap fail.
+var renameFile = os.Rename
+
+var dbSetSuffixes = []string{"", "-wal", "-shm"}
+
+// moveDBSet renames a database file with its -wal and -shm files, skipping
+// the ones that do not exist.
+func moveDBSet(from, to string) error {
+	for _, suffix := range dbSetSuffixes {
+		if err := os.Rename(from+suffix, to+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("moving %s: %w", from+suffix, err)
+		}
+	}
+	return nil
+}
+
+func removeDBSet(base string) error {
+	for _, suffix := range dbSetSuffixes {
+		if err := os.Remove(base + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("removing replaced database file %s: %w", base+suffix, err)
+		}
+	}
+	return nil
+}
+
+// finishReplaced completes a swap a crash interrupted after the restored file
+// was renamed in: the replaced set is deleted. Without a database in place the
+// replaced one is put back instead, since it is then the only copy.
+func finishReplaced(dbPath, aside string) error {
+	if _, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(aside); err == nil {
+			return moveDBSet(aside, dbPath)
+		}
+		return nil
+	}
+	return removeDBSet(aside)
 }
