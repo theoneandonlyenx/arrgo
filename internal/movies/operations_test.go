@@ -196,3 +196,45 @@ func TestOperationsProjectsReleaseTelemetryAndSeerrLink(t *testing.T) {
 		t.Fatalf("external projection = %#v, want requester + rewritten public URL", operations.External)
 	}
 }
+
+func TestOperationsLetsTheUserPickAReleaseDuringADownload(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	svc := NewService(db, &config.Config{}, nil, nil, nil, nil, nil, nil)
+	movie := &Movie{TmdbID: 46, Title: "Pick during download", Year: 2026, Monitored: true, QualityProfileID: 1}
+	if err := svc.repo.Create(movie); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	repo := fulfillment.NewRepository(db.DB)
+	intent := &fulfillment.Intent{MediaType: fulfillment.MediaTypeMovie, ExternalKey: "tmdb:46", Title: movie.Title, Year: movie.Year, Monitored: true, State: fulfillment.IntentAttempting, Reason: fulfillment.ReasonCandidateSelected, PolicyVersion: 3, CreatedAt: now, UpdatedAt: now}
+	if err := repo.CreateIntent(intent); err != nil {
+		t.Fatal(err)
+	}
+	movie.FulfillmentIntentID = intent.ID
+	if err := NewRepository(db).Update(movie); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []*fulfillment.CandidateReservoirEntry{
+		{IntentID: intent.ID, InfoHash: "downloading", Title: "Downloading", Accepted: true, Rank: 1, PolicyVersion: 3, FirstSeenAt: now, LastSeenAt: now},
+		{IntentID: intent.ID, InfoHash: "better", Title: "Better", Accepted: true, Rank: 2, PolicyVersion: 3, FirstSeenAt: now, LastSeenAt: now},
+	} {
+		if err := repo.UpsertReservoirEntry(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.CreateAttempt(&fulfillment.DownloadAttempt{IntentID: intent.ID, AttemptNumber: 1, InfoHash: "downloading", State: fulfillment.AttemptActive, Reason: fulfillment.ReasonAttemptObservedActive}); err != nil {
+		t.Fatal(err)
+	}
+
+	operations, err := svc.Operations(movie.ID, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !operations.Candidates[1].Selectable {
+		t.Fatalf("candidates = %#v, want accepted releases selectable while a download runs", operations.Candidates)
+	}
+	if _, err := operations.Command("choose_candidate", 2); err != nil {
+		t.Fatalf("choose a release during a download: %v", err)
+	}
+}
