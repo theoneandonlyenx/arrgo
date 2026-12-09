@@ -576,3 +576,21 @@ func TestDownloadRankingSwitchSuccessorInheritsQualityProfileSnapshot(t *testing
 		t.Errorf("successor profile snapshot = (%d, %d), want (2, 6)", successor.SelectedProfileID, successor.SelectedProfileVersion)
 	}
 }
+
+// Non-positive search scores all normalize to a zero prior: the search order
+// must still decide among them, not the info hash.
+func TestDownloadRankingKeepsSearchOrderForNonPositiveScores(t *testing.T) {
+	repo, engine, _, ctrl := seedRankingFixture(t)
+	intent, _ := seedLiveAttempt(t, engine, "tmdb:rank-negative", rankingHashC)
+	seedReservoirEntry(t, repo, intent.ID, rankingHashC, -954000)
+	seedReservoirEntry(t, repo, intent.ID, rankingHashB, -954000)
+	seedReservoirEntry(t, repo, intent.ID, rankingHashA, -2954000)
+
+	decision, err := ctrl.ForceTrialNext(context.Background(), intent.ID, "negative-next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.ToHash != rankingHashB {
+		t.Fatalf("force next = %s, want the better-scored %s", decision.ToHash, rankingHashB)
+	}
+}
