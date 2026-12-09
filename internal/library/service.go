@@ -172,10 +172,66 @@ func (s *Service) Scan(ctx context.Context) (*Scan, error) {
 	if err != nil {
 		return s.finish(scan, "failed", "scan_failed", err)
 	}
-	if err := s.record(ctx, scan, root, files); err != nil {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return s.finish(scan, "failed", "root_unavailable", err)
+	}
+	degraded, err := s.record(ctx, scan, root, files, len(entries) == 0)
+	if err != nil {
 		return s.finish(scan, "failed", "persistence_failed", err)
 	}
+	if degraded != "" {
+		return s.finish(scan, "degraded", degraded, nil)
+	}
 	return s.finish(scan, "completed", "", nil)
+}
+
+// massLossMinimum is how many known files must vanish in one scan, together
+// with more than half of all known files under the root, before the scan is
+// treated as an outage (an unmounted or half-synced share) instead of deletions.
+const massLossMinimum = 5
+
+// degradedReason judges whether the missing files of one scan are evidence of
+// deletions or of a broken root. A bind mount that failed to mount is an empty
+// directory, so an empty root with known files is never read as "all deleted".
+func degradedReason(rootEmpty bool, known, vanished int) string {
+	switch {
+	case vanished == 0:
+		return ""
+	case rootEmpty:
+		return "root_empty"
+	case vanished >= massLossMinimum && vanished*2 > known:
+		return "mass_missing"
+	}
+	return ""
+}
+
+// previouslyMissing returns the imported files the last completed scan of root
+// already saw missing. A file is only handed to recovery once two consecutive
+// completed scans agree, so one flaky listing never triggers a re-download.
+func (s *Service) previouslyMissing(scanID int64, root string) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	var prev int64
+	err := s.db.QueryRow(`SELECT id FROM library_scans WHERE id < ? AND root_path = ? AND state = 'completed' ORDER BY id DESC LIMIT 1`, scanID, root).Scan(&prev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read previous library scan: %w", err)
+	}
+	rows, err := s.db.Query(`SELECT imported_media_id FROM library_observations WHERE scan_id = ? AND state = ? AND imported_media_id IS NOT NULL`, prev, StateMissing)
+	if err != nil {
+		return nil, fmt.Errorf("read previous missing evidence: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 type fileFact struct {
@@ -223,14 +279,14 @@ func (s *Service) collect(ctx context.Context, root string) ([]fileFact, error) 
 	return files, err
 }
 
-func (s *Service) record(ctx context.Context, scan *Scan, root string, files []fileFact) error {
+func (s *Service) record(ctx context.Context, scan *Scan, root string, files []fileFact, rootEmpty bool) (string, error) {
 	imported, err := fulfillment.NewRepository(s.db.DB).ListImportedMediaFiles()
 	if err != nil {
-		return err
+		return "", err
 	}
 	movieRows, err := movies.NewRepository(s.db).List()
 	if err != nil {
-		return err
+		return "", err
 	}
 	byPath := make(map[string]*fulfillment.ImportedMediaFile, len(imported))
 	for _, item := range imported {
@@ -242,6 +298,14 @@ func (s *Service) record(ctx context.Context, scan *Scan, root string, files []f
 	for _, file := range files {
 		present[filepath.Clean(file.path)] = file
 	}
+	type gone struct {
+		item   *fulfillment.ImportedMediaFile
+		state  State
+		reason string
+		path   string
+	}
+	var vanished []gone
+	missing := 0
 	for _, item := range imported {
 		path := filepath.Clean(item.Path)
 		if !contained(root, path) || present[path].path != "" {
@@ -254,19 +318,35 @@ func (s *Service) record(ctx context.Context, scan *Scan, root string, files []f
 				break
 			}
 		}
-		if err := s.insertObservation(scan.ID, Observation{Path: path, SizeBytes: item.SizeBytes, State: state, Reason: reason, IntentID: item.IntentID, ImportedMediaID: item.ID, ObservedAt: s.clock.Now()}); err != nil {
-			return err
+		if state == StateMissing {
+			missing++
 		}
-		if state == StateMissing && s.recovery != nil {
-			if err := s.recovery.RecoverMissingImportedFile(ctx, item.IntentID, item.ID); err != nil {
-				return fmt.Errorf("recover missing imported file %d: %w", item.ID, err)
+		vanished = append(vanished, gone{item: item, state: state, reason: reason, path: path})
+	}
+	degraded := degradedReason(rootEmpty, len(byPath), missing)
+	confirmed := map[int64]bool{}
+	if degraded == "" && missing > 0 {
+		if confirmed, err = s.previouslyMissing(scan.ID, scan.RootPath); err != nil {
+			return "", err
+		}
+	}
+	for _, g := range vanished {
+		if degraded != "" && g.state == StateMissing {
+			continue
+		}
+		if err := s.insertObservation(scan.ID, Observation{Path: g.path, SizeBytes: g.item.SizeBytes, State: g.state, Reason: g.reason, IntentID: g.item.IntentID, ImportedMediaID: g.item.ID, ObservedAt: s.clock.Now()}); err != nil {
+			return "", err
+		}
+		if g.state == StateMissing && s.recovery != nil && confirmed[g.item.ID] {
+			if err := s.recovery.RecoverMissingImportedFile(ctx, g.item.IntentID, g.item.ID); err != nil {
+				return "", fmt.Errorf("recover missing imported file %d: %w", g.item.ID, err)
 			}
 		}
 	}
 	matched := map[int64]int{}
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
-			return err
+			return "", err
 		}
 		observation := Observation{Path: file.path, SizeBytes: file.size, ModifiedAt: file.modified, State: StateUnmatched, Reason: "no_unique_movie_match", ObservedAt: s.clock.Now()}
 		if file.probeErr != "" {
@@ -286,7 +366,7 @@ func (s *Service) record(ctx context.Context, scan *Scan, root string, files []f
 			}
 		}
 		if err := s.insertObservation(scan.ID, observation); err != nil {
-			return err
+			return "", err
 		}
 	}
 	// A matched unimported file is review-only. Duplicate evidence is surfaced
@@ -296,7 +376,7 @@ func (s *Service) record(ctx context.Context, scan *Scan, root string, files []f
 			_, _ = s.db.Exec(`UPDATE library_observations SET state=?, reason=? WHERE scan_id=? AND intent_id=? AND state=?`, StateDuplicate, "multiple_matching_versions", scan.ID, intentID, StateMatched)
 		}
 	}
-	return nil
+	return degraded, nil
 }
 
 func (s *Service) finish(scan *Scan, state, reason string, cause error) (*Scan, error) {
