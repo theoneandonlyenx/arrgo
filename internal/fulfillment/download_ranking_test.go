@@ -165,11 +165,31 @@ func TestDownloadRankingNoSuperiorAlternativeKeeps(t *testing.T) {
 	intent, attempt := seedLiveAttempt(t, engine, "tmdb:rank-keep2", rankingHashA)
 	seedReservoirEntry(t, repo, intent.ID, rankingHashA, 10)
 	seedReservoirEntry(t, repo, intent.ID, rankingHashB, 40)
+	// B was tried before and its cooldown expired: it is eligible again, but
+	// only a material margin justifies returning to it.
+	if err := repo.UpsertCandidateDownloadRanking(&CandidateDownloadRanking{
+		IntentID: intent.ID, CanonicalHash: rankingHashB, SearchScore: 40, NormalizedSearchPrior: 30,
+		DownloadScore: 30, ScorePolicyVersion: shortHealthPolicy().Version, Evidence: []byte(`{}`),
+		Disposition: CandidateCooling, CooldownUntil: clock.Now().Add(-time.Minute),
+		LastAttemptID: attempt.ID - 1, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	seedFailedHealth(t, repo, clock, attempt.ID, etaSamples(10*1024*1024*1024, 5*time.Hour))
 
 	decision, err := ctrl.Evaluate(context.Background(), attempt.ID, "keep-2")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Re-evaluating to the same keep records nothing new.
+	for _, key := range []string{"keep-2b", "keep-2c"} {
+		again, err := ctrl.Evaluate(context.Background(), attempt.ID, key)
+		if err != nil || again.IdempotencyKey != "keep-2" {
+			t.Fatalf("repeat keep = %+v, %v; want the recorded keep-2 decision", again, err)
+		}
+	}
+	if decisions, err := repo.ListCandidateSwitchDecisions(intent.ID); err != nil || len(decisions) != 1 {
+		t.Fatalf("decisions = %d, %v; want 1", len(decisions), err)
 	}
 	if decision.DecisionKind != SwitchKeep {
 		t.Fatalf("kind=%s want keep", decision.DecisionKind)
@@ -242,14 +262,8 @@ func TestDownloadRankingCoolingCandidateExcluded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision.DecisionKind != SwitchKeep {
-		t.Fatalf("kind=%s want keep", decision.DecisionKind)
-	}
-	if decision.Reason != "no_superior_alternative" {
-		t.Fatalf("reason=%s want no_superior_alternative", decision.Reason)
-	}
-	if decision.ToHash != "" {
-		t.Fatalf("cooling candidate must not be selected, got %s", decision.ToHash)
+	if decision.ToHash != rankingHashC {
+		t.Fatalf("to=%s (%s/%s), want the untried %s: cooling %s must not be selected", decision.ToHash, decision.DecisionKind, decision.Reason, rankingHashC, rankingHashB)
 	}
 }
 
@@ -574,6 +588,26 @@ func TestDownloadRankingSwitchSuccessorInheritsQualityProfileSnapshot(t *testing
 
 	if successor.SelectedProfileID != 2 || successor.SelectedProfileVersion != 6 {
 		t.Errorf("successor profile snapshot = (%d, %d), want (2, 6)", successor.SelectedProfileID, successor.SelectedProfileVersion)
+	}
+}
+
+// A dead top pick (stuck in metadata) scores like an untried candidate, so a
+// lower-ranked alternative never cleared the switch margin and the intent kept
+// the dead torrent forever. A failed current loses to any untried alternative.
+func TestDownloadRankingFailedCurrentLosesToUntriedAlternative(t *testing.T) {
+	repo, engine, clock, ctrl := seedRankingFixture(t)
+	intent, attempt := seedLiveAttempt(t, engine, "tmdb:rank-dead-top", rankingHashA)
+	seedReservoirEntry(t, repo, intent.ID, rankingHashA, 46400)
+	seedReservoirEntry(t, repo, intent.ID, rankingHashB, 36400)
+	seedFailedHealth(t, repo, clock, attempt.ID, []downloader.Torrent{
+		{State: downloader.StateMetadata, Availability: -1}, {State: downloader.StateMetadata, Availability: -1}})
+
+	decision, err := ctrl.Evaluate(context.Background(), attempt.ID, "dead-top")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.DecisionKind != SwitchTrial || decision.ToHash != rankingHashB || decision.Reason != "current_failed" {
+		t.Fatalf("decision = %s/%s to %s, want trial/current_failed to %s", decision.DecisionKind, decision.Reason, decision.ToHash, rankingHashB)
 	}
 }
 
