@@ -232,15 +232,28 @@ func TestDownloaderReconcilerReconcilesObservedAttemptStates(t *testing.T) {
 			wantState: AttemptAwaitingVerification, wantReason: ReasonAttemptObservedComplete,
 		},
 		{
-			name: "downloader error fails attempt", torrent: downloader.Torrent{Hash: "abc123", State: downloader.StateError},
+			name: "lasting downloader error fails attempt", torrent: downloader.Torrent{Hash: "abc123", State: downloader.StateError},
 			wantState: AttemptFailed, wantReason: ReasonAttemptFailedDownloaderError,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeReconcileClient{name: "test", torrents: []downloader.Torrent{tt.torrent}}
-			repo, engine, _, reconciler := newReconcileFixture(t, client)
+			repo, engine, clock, reconciler := newReconcileFixture(t, client)
 			attempt := seedQueuedReconcileAttempt(t, engine, "state-"+tt.name, "abc123", "/downloads")
+			wantLists := 1
+			if tt.torrent.State == downloader.StateError {
+				// An error fails only once it persisted for the no-progress window.
+				clock.now = testClock.Add(-DefaultHealthPolicy().NoProgressWindow)
+				if err := reconciler.Reconcile(context.Background()); err != nil {
+					t.Fatalf("first reconcile: %v", err)
+				}
+				if got, _ := repo.GetAttempt(attempt.ID); got.State != AttemptQueued {
+					t.Fatalf("attempt after first error sample = %s, want queued", got.State)
+				}
+				clock.now = testClock
+				wantLists = 2
+			}
 
 			if err := reconciler.Reconcile(context.Background()); err != nil {
 				t.Fatalf("reconcile: %v", err)
@@ -260,8 +273,8 @@ func TestDownloaderReconcilerReconcilesObservedAttemptStates(t *testing.T) {
 			if intent.State != IntentAttempting {
 				t.Fatalf("intent state = %s, want attempting", intent.State)
 			}
-			if list, controls := client.calls(); list != 1 || controls != 0 {
-				t.Fatalf("list/control calls = %d/%d, want 1/0", list, controls)
+			if list, controls := client.calls(); list != wantLists || controls != 0 {
+				t.Fatalf("list/control calls = %d/%d, want %d/0", list, controls, wantLists)
 			}
 		})
 	}
@@ -311,8 +324,19 @@ func TestDownloaderReconcilerDispositionObservationFailureIsolatedAndRollsBack(t
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := &fakeReconcileClient{name: "test", torrents: tt.torrents}
-			repo, engine, _, reconciler := newReconcileFixture(t, client)
+			repo, engine, clock, reconciler := newReconcileFixture(t, client)
 			attempt := seedQueuedReconcileAttempt(t, engine, "atomic-"+tt.name, "abc123", "/downloads")
+			// The error has persisted for the no-progress window, so this pass
+			// fails the attempt.
+			clock.now = testClock.Add(-DefaultHealthPolicy().NoProgressWindow)
+			if err := reconciler.Reconcile(context.Background()); err != nil {
+				t.Fatalf("earlier reconcile: %v", err)
+			}
+			clock.now = testClock
+			earlier, err := repo.GetAttemptObservation(attempt.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
 			injected := errors.New("injected observation failure")
 			fail := true
 			reconciler.upsertObservation = func(repo *Repository, observation *AttemptObservation) error {
@@ -342,8 +366,8 @@ func TestDownloaderReconcilerDispositionObservationFailureIsolatedAndRollsBack(t
 			if len(history) != 2 {
 				t.Fatalf("transitions after failed observation = %d, want create and queue only", len(history))
 			}
-			if _, err := repo.GetAttemptObservation(attempt.ID); !errors.Is(err, ErrNotFound) {
-				t.Fatalf("observation after failed transition = %v, want absent", err)
+			if got, err := repo.GetAttemptObservation(attempt.ID); err != nil || !got.ObservedAt.Equal(earlier.ObservedAt) {
+				t.Fatalf("observation after failed transition = %#v, %v, want the earlier one", got, err)
 			}
 			health, err := repo.GetDownloaderHealth("test")
 			if err != nil {

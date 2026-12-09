@@ -344,30 +344,6 @@ func (r *DownloaderReconciler) observeOne(ctx context.Context, attempt *Download
 		*conflicts = append(*conflicts, attempt.ID)
 	}
 
-	var disposition string
-	var to AttemptState
-	var reason string
-	switch {
-	case torrent.State == downloader.StateError:
-		disposition, to, reason = "downloader_error", AttemptFailed, ReasonAttemptFailedDownloaderError
-	case torrent.IsComplete() && (attempt.State == AttemptQueued || attempt.State == AttemptActive):
-		disposition, to, reason = "complete", AttemptAwaitingVerification, ReasonAttemptObservedComplete
-	case torrent.IsActive() && attempt.State == AttemptQueued:
-		disposition, to, reason = "active", AttemptActive, ReasonAttemptObservedActive
-	}
-	if disposition != "" {
-		observation := &AttemptObservation{AttemptID: attempt.ID, Status: ObservationPresent, Torrent: torrent, ObservedAt: now}
-		if err := r.evaluate(observation); err != nil {
-			if errors.Is(err, ErrAttemptTerminal) {
-				return nil
-			}
-			return err
-		}
-		if err := r.repo.UpdateAttemptProgress(attempt.ID, torrent.Progress); err != nil {
-			return err
-		}
-		return r.applyDisposition(attempt, disposition, to, reason, observation)
-	}
 	observation := &AttemptObservation{AttemptID: attempt.ID, Status: ObservationPresent, Torrent: torrent, ObservedAt: now}
 	if err := r.evaluate(observation); err != nil {
 		if errors.Is(err, ErrAttemptTerminal) {
@@ -377,6 +353,27 @@ func (r *DownloaderReconciler) observeOne(ctx context.Context, attempt *Download
 	}
 	if err := r.repo.UpdateAttemptProgress(attempt.ID, torrent.Progress); err != nil {
 		return err
+	}
+	var disposition string
+	var to AttemptState
+	var reason string
+	switch {
+	case torrent.State == downloader.StateError:
+		// Health fails a downloader error only once it has persisted.
+		health, err := r.repo.GetAttemptHealth(attempt.ID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if health != nil && health.State == "failed" && health.Reason == downloaderErrorCondition {
+			disposition, to, reason = "downloader_error", AttemptFailed, ReasonAttemptFailedDownloaderError
+		}
+	case torrent.IsComplete() && (attempt.State == AttemptQueued || attempt.State == AttemptActive):
+		disposition, to, reason = "complete", AttemptAwaitingVerification, ReasonAttemptObservedComplete
+	case torrent.IsActive() && attempt.State == AttemptQueued:
+		disposition, to, reason = "active", AttemptActive, ReasonAttemptObservedActive
+	}
+	if disposition != "" {
+		return r.applyDisposition(attempt, disposition, to, reason, observation)
 	}
 	if err := r.replaceFailed(ctx, attempt.ID); err != nil {
 		return err
@@ -420,16 +417,23 @@ func (r *DownloaderReconciler) scheduleReplacementRetry(result *ReplacementResul
 		// The local transaction committed and unknown removal was persisted.
 		// Periodic reconciliation remains the recovery path; no policy retry is
 		// scheduled here.
-		if result.Outcome != nil && result.Outcome.SelectionState == "exhausted" && r.retry != nil {
-			entries, listErr := r.repo.ListReservoirByIntent(result.Original.IntentID)
-			if listErr != nil {
-				return listErr
-			}
-			return r.retry.Schedule(result.Original.IntentID, classifySearchResult(&SearchResult{Reservoir: entries}, nil), time.Time{})
+		if result.Outcome != nil && result.Outcome.SelectionState == "exhausted" {
+			return r.scheduleRetry(result.Original.IntentID)
 		}
 		return nil
 	}
 	return replacementErr
+}
+
+func (r *DownloaderReconciler) scheduleRetry(intentID int64) error {
+	if r.retry == nil {
+		return nil
+	}
+	entries, err := r.repo.ListReservoirByIntent(intentID)
+	if err != nil {
+		return err
+	}
+	return r.retry.Schedule(intentID, classifySearchResult(&SearchResult{Reservoir: entries}, nil), time.Time{})
 }
 
 func (r *DownloaderReconciler) evaluate(observation *AttemptObservation) error {
@@ -492,6 +496,14 @@ func (r *DownloaderReconciler) applyDisposition(attempt *DownloadAttempt, dispos
 	// Publish strictly after the transition commits: subscribers may read the
 	// same database the transaction just wrote.
 	r.publishObservation(attempt, to.State(), observation)
+	if to == AttemptFailed {
+		// A failed attempt leaves the intent attempting with nothing live;
+		// hand it to the retry controller so it is not stranded.
+		if count, err := r.repo.CountNonTerminalAttempts(attempt.IntentID); err != nil || count > 0 {
+			return err
+		}
+		return r.scheduleRetry(attempt.IntentID)
+	}
 	if to == AttemptAwaitingVerification && r.verifier != nil {
 		current, getErr := r.repo.GetAttempt(attempt.ID)
 		if getErr != nil {
