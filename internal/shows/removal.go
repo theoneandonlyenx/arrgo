@@ -105,12 +105,13 @@ func (l *Lifecycle) cancelIntent(intent *fulfillment.Intent) error {
 	if _, err := l.fulfillmentRepo.CancelWorkForIntent(intent.ID, l.clock.Now()); err != nil {
 		return err
 	}
+	// The policy version makes a removal after a re-request a new cancel, not a replay of the first.
 	_, _, err := l.engine.ApplyIntentTransition(fulfillment.TransitionCommand{
 		EntityID:       intent.ID,
 		To:             fulfillment.IntentCancelled.State(),
 		Reason:         fulfillment.ReasonCancelledByUser,
 		Actor:          fulfillment.ActorSystem,
-		IdempotencyKey: fmt.Sprintf("remove-cancel:%d", intent.ID),
+		IdempotencyKey: fmt.Sprintf("remove-cancel:%d:%d", intent.ID, intent.PolicyVersion),
 	})
 	return err
 }
