@@ -227,6 +227,18 @@ func (l *Lifecycle) searchableFrom(movie *Movie) (time.Time, bool, error) {
 	return from, known, nil
 }
 
+// inFlight reports an intent already searching, downloading or verifying. That
+// flow owns it: another search fails, and the retry controller then drops the
+// intent back to wanted, stranding the running download, because import only
+// advances an attempting intent.
+func inFlight(intent *fulfillment.Intent) bool {
+	switch intent.State {
+	case fulfillment.IntentSearching, fulfillment.IntentAttempting, fulfillment.IntentVerifying:
+		return true
+	}
+	return false
+}
+
 // searchRunAt is when the automatic search should run: now once available,
 // the availability date when it is known, else the next re-check. It takes the
 // caller's now: reading the clock again here would return a later instant that
@@ -316,12 +328,7 @@ func (l *Lifecycle) run(ctx context.Context, item *fulfillment.WorkItem) error {
 	if !l.eligible(movie, intent) {
 		return nil
 	}
-	// The initial search is for a movie still waiting on a release. One already
-	// searching, downloading or verifying is owned by that flow: searching again
-	// would hand it to the retry controller, which drops it back to wanted and
-	// strands the running download, since import only advances an attempting intent.
-	switch intent.State {
-	case fulfillment.IntentSearching, fulfillment.IntentAttempting, fulfillment.IntentVerifying:
+	if inFlight(intent) {
 		return nil
 	}
 	now := l.clock.Now()
@@ -366,7 +373,7 @@ func (l *Lifecycle) TriggerSearch(ctx context.Context, movieID int64) error {
 	if err != nil {
 		return err
 	}
-	if !l.eligible(movie, intent) {
+	if !l.eligible(movie, intent) || inFlight(intent) {
 		return nil
 	}
 	result, searchErr := l.search.Search(ctx, intent.ID, fulfillment.TriggerManual, fulfillment.ActorSystem, fmt.Sprintf("movie-manual:%d:%d", movie.ID, l.clock.Now().UnixNano()))
