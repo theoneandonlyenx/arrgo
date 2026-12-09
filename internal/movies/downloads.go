@@ -169,13 +169,13 @@ func (s *Service) downloadRow(repo *fulfillment.Repository, intentID int64, atte
 		return nil, false, err
 	}
 	row := &DownloadRow{
-		Movie:     &OperationMovie{ID: movie.ID, Title: movie.Title, Year: movie.Year, PosterPath: movie.PosterPath, Overview: movie.Overview, Status: movie.Status, Monitored: movie.Monitored, HasFile: movie.HasFile, Available: movie.IsAvailable},
-		IntentID:  intent.ID,
-		State:     string(intent.State),
-		Reason:    intent.Reason,
-		Version:   intent.PolicyVersion,
-		Active:  intentInFlight(intent.State) || attempt != nil && attemptActive(attempt.State),
-		Actions: []OperationAction{},
+		Movie:    &OperationMovie{ID: movie.ID, Title: movie.Title, Year: movie.Year, PosterPath: movie.PosterPath, Overview: movie.Overview, Status: movie.Status, Monitored: movie.Monitored, HasFile: movie.HasFile, Available: movie.IsAvailable},
+		IntentID: intent.ID,
+		State:    string(intent.State),
+		Reason:   intent.Reason,
+		Version:  intent.PolicyVersion,
+		Active:   intentInFlight(intent.State) || attempt != nil && attemptActive(attempt.State),
+		Actions:  []OperationAction{},
 	}
 	if attempt != nil {
 		row.attemptID = attempt.ID
