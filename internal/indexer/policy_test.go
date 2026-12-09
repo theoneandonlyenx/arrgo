@@ -177,6 +177,23 @@ func TestSizeComponentPrefersConfiguredSize(t *testing.T) {
 	}
 }
 
+func TestSameQualityAndCodecPrefersSizeNearerPreferred(t *testing.T) {
+	allowMulti := true
+	policy := Policy{AllowMultiLanguage: &allowMulti, PreferredSizeBytes: 6 << 30, PreferredCodecs: []string{"x264"}, PreferredQualityIDs: []int{10}}
+	seeds := 40
+	release := func(name string, bytes int64) PolicyEvaluation {
+		return EvaluatePolicy(NormalizedCandidate{QualityID: 10, Parsed: parser.Parse(name), Provenance: []Torrent{{Name: name, SizeBytes: bytes, ReportedSeeds: &seeds}}}, policy)
+	}
+	small := release("Movie 2002 1080p BluRay x264 DTS-GRP", 5<<30)
+	large := release("Movie 2002 1080p BluRay x264 DTS-GRP", 14<<30)
+	if !small.Accepted || !large.Accepted {
+		t.Fatalf("both releases should be accepted: small %v %v, large %v %v", small.Accepted, small.Rejections, large.Accepted, large.Rejections)
+	}
+	if small.Total <= large.Total {
+		t.Fatalf("5 GB total %v should beat 14 GB total %v", small.Total, large.Total)
+	}
+}
+
 func TestSizeComponentIsNeutralWithoutEvidence(t *testing.T) {
 	unknownQuality := EvaluatePolicy(NormalizedCandidate{Parsed: &parser.ParsedRelease{}, Provenance: []Torrent{{SizeBytes: 3 << 30}}}, DefaultPolicy())
 	if got := component(unknownQuality, "size"); got.Score != 150 || got.Detail != "no size table for quality" {

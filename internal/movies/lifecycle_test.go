@@ -98,6 +98,41 @@ func TestLifecycleCreatesOneIntentAndUsesSharedSearch(t *testing.T) {
 	}
 }
 
+// tickingClock moves forward on every read, as the real clock does, so code
+// that reads it twice sees two different instants.
+type tickingClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *tickingClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(time.Millisecond)
+	return c.now
+}
+
+func TestLifecycleSearchesReleasedMovieWithAMovingClock(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	clock := &tickingClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	svc := NewService(db, &config.Config{Media: config.MediaConfig{MoviesPath: "/movies"}}, nil, newLifecycleTMDb(t, "Released", "Released Movie", "1999-05-19", http.StatusOK), nil, nil, nil, nil)
+	scheduler, search := configureLifecycle(t, svc, svc.repo, clock)
+
+	if err := svc.Add(&Movie{TmdbID: 42, Monitored: true, QualityProfileID: 1, RootFolderPath: "/movies"}, true); err != nil {
+		t.Fatal(err)
+	}
+	clock.mu.Lock()
+	clock.now = clock.now.Add(time.Second) // the next scheduler poll
+	clock.mu.Unlock()
+	if _, err := scheduler.ProcessDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if search.count() != 1 {
+		t.Fatalf("released movie was not searched on its first due pass: calls = %d, want 1", search.count())
+	}
+}
+
 func TestLifecycleAppliesDefaultsAndReschedulesChangedReleaseDate(t *testing.T) {
 	db := newTestDB(t)
 	defer db.Close()

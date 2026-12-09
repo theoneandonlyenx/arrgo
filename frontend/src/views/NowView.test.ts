@@ -67,3 +67,19 @@ test('shows an error state with a retry when the load fails', async () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector('ds-state[kind="error"]')).not.toBeNull();
 });
+
+test('keeps polling when nothing is active so new requests show up', async () => {
+    const ticks: Array<() => void> = [];
+    const interval = spyOn(window, 'setInterval').mockImplementation(((fn: () => void) => { ticks.push(fn); return 1; }) as unknown as typeof window.setInterval);
+    try {
+        const el = await mount([]);
+        const list = spyOn(API.downloads, 'list').mockResolvedValue([row({ intentId: 9, ...movie(9, 'New Request'), state: 'intent.wanted', active: false })]);
+        ticks.forEach(t => t());
+        await new Promise(r => setTimeout(r, 0));
+        await el.updateComplete;
+        expect(list).toHaveBeenCalled();
+        expect(text(el)).toContain('New Request');
+    } finally {
+        interval.mockRestore();
+    }
+});
