@@ -140,12 +140,14 @@ func (s *Service) awaitingDownload(repo *fulfillment.Repository, seen map[int64]
 				continue
 			}
 			from, known := SearchableFrom(movie, 0)
+			now := time.Now()
 			if s.lifecycle != nil {
 				if from, known, err = s.lifecycle.searchableFrom(movie); err != nil {
 					return nil, err
 				}
+				now = s.lifecycle.clock.Now()
 			}
-			if known && !from.After(time.Now()) {
+			if known && !from.After(now) {
 				out = append(out, intent.ID)
 			}
 		}
