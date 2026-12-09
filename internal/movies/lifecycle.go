@@ -316,6 +316,14 @@ func (l *Lifecycle) run(ctx context.Context, item *fulfillment.WorkItem) error {
 	if !l.eligible(movie, intent) {
 		return nil
 	}
+	// The initial search is for a movie still waiting on a release. One already
+	// searching, downloading or verifying is owned by that flow: searching again
+	// would hand it to the retry controller, which drops it back to wanted and
+	// strands the running download, since import only advances an attempting intent.
+	switch intent.State {
+	case fulfillment.IntentSearching, fulfillment.IntentAttempting, fulfillment.IntentVerifying:
+		return nil
+	}
 	now := l.clock.Now()
 	runAt, err := l.searchRunAt(movie, now)
 	if err != nil {
