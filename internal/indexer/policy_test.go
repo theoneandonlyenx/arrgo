@@ -159,7 +159,7 @@ func TestSizeComponentPrefersConfiguredSize(t *testing.T) {
 		{"half preferred", 3 << 30, 200},
 		{"double preferred", 12 << 30, 200},
 		{"far below", 1 << 30, 41.5},
-		{"eight times preferred", 48 << 30, 0},
+		{"eight times preferred is oversized", 48 << 30, -oversizePenalty},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -191,6 +191,41 @@ func TestSameQualityAndCodecPrefersSizeNearerPreferred(t *testing.T) {
 	}
 	if small.Total <= large.Total {
 		t.Fatalf("5 GB total %v should beat 14 GB total %v", small.Total, large.Total)
+	}
+}
+
+func TestOversizedMovieRanksBelowInRangeLowerQuality(t *testing.T) {
+	allowMulti := true
+	policy := Policy{AllowMultiLanguage: &allowMulti, PreferredSizeBytes: 6 << 30, PreferredCodecs: []string{"x264"}, PreferredQualityIDs: []int{10, 9}}
+	seeds := 15
+	evaluate := func(name string, quality int, bytes int64) PolicyEvaluation {
+		return EvaluatePolicy(NormalizedCandidate{QualityID: quality, Parsed: parser.Parse(name), Provenance: []Torrent{{Name: name, SizeBytes: bytes, ReportedSeeds: &seeds}}}, policy)
+	}
+	bluray := evaluate("Movie 1999 1080p BluRay x264 DTS-GRP", 10, 13<<30)
+	webdl := evaluate("Movie 1999 1080p WEB-DL H 264-GRP", 9, 7<<30)
+	if bluray.Total >= webdl.Total {
+		t.Fatalf("13 GB BluRay total %v should rank below 7 GB WEB-DL total %v", bluray.Total, webdl.Total)
+	}
+	dead := 0
+	gone := EvaluatePolicy(NormalizedCandidate{QualityID: 10, Parsed: parser.Parse("Movie 1999 1080p BluRay x264-GRP"), Provenance: []Torrent{{SizeBytes: 6 << 30, ReportedSeeds: &dead}}}, policy)
+	if bluray.Total <= gone.Total {
+		t.Fatalf("oversized total %v should still beat a dead release %v", bluray.Total, gone.Total)
+	}
+	episode := policy
+	episode.Target = &Target{Kind: TargetEpisode}
+	if oversizeLimit(episode) != 0 {
+		t.Fatalf("episodes must not get the movie oversize limit")
+	}
+}
+
+func TestDisagreeingIndexersUseTheLowestSeedCount(t *testing.T) {
+	high, low := 10, 1
+	candidate := NormalizedCandidate{Provenance: []Torrent{{ReportedSeeds: &high}, {ReportedSeeds: &low}, {}}}
+	if seeds, known := reportedSeeds(candidate); !known || seeds != 1 {
+		t.Fatalf("reportedSeeds = %d, %v; want 1, true", seeds, known)
+	}
+	if _, known := reportedSeeds(NormalizedCandidate{Provenance: []Torrent{{}}}); known {
+		t.Fatal("no reported counts must stay unknown")
 	}
 }
 
