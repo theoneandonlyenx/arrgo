@@ -109,10 +109,51 @@ func (e FieldErrors) Error() string {
 	return "invalid naming config: " + strings.Join(fields, "; ")
 }
 
-// Validate returns nil when every format parses, uses only known tokens and
-// stays a single path segment.
+// Validate returns nil when every format parses, uses only known tokens,
+// stays a single path segment, and names files uniquely: a movie path needs a
+// title and a year or id, an episode file its season and episode (an air date
+// for daily shows, or an absolute number for anime).
 func (c Config) Validate() FieldErrors {
+	errs, used := c.validateSyntax()
+	has := func(field string, names ...string) bool {
+		for _, n := range names {
+			if used[field][n] {
+				return true
+			}
+		}
+		return false
+	}
+	movie := func(names ...string) bool { return has("movieFolder", names...) || has("movieFile", names...) }
+	if errs["movieFolder"] == "" && errs["movieFile"] == "" &&
+		(!movie("movie title", "movie cleantitle", "movie titlethe") || !movie("release year", "tmdbid", "imdbid", "tmdb-{tmdbid}", "imdb-{imdbid}")) {
+		errs["movieFile"] = "the movie folder and file must include a title token and a year or id token, or different movies get the same name"
+	}
+	seasonEpisode := func(field string) bool { return has(field, "season") && has(field, "episode") }
+	for _, f := range []struct {
+		field string
+		ok    bool
+		msg   string
+	}{
+		{"standardEpisode", seasonEpisode("standardEpisode"), "must include season and episode tokens"},
+		{"dailyEpisode", seasonEpisode("dailyEpisode") || has("dailyEpisode", "air-date", "air date"), "must include an air date token, or season and episode tokens"},
+		{"animeEpisode", seasonEpisode("animeEpisode") || has("animeEpisode", "absolute"), "must include season and episode tokens, or an absolute episode token"},
+	} {
+		if errs[f.field] == "" && !f.ok {
+			errs[f.field] = f.msg + ", or different episodes get the same name"
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs
+}
+
+// validateSyntax checks that each format parses, uses only known tokens and
+// stays one path segment. It returns the token names each field uses, with
+// padded numbers reduced to season, episode or absolute.
+func (c Config) validateSyntax() (FieldErrors, map[string]map[string]bool) {
 	errs := FieldErrors{}
+	used := map[string]map[string]bool{}
 	check := func(field, format string, tokens map[string]bool) {
 		if strings.TrimSpace(format) == "" {
 			errs[field] = "must not be empty"
@@ -127,11 +168,17 @@ func (c Config) Validate() FieldErrors {
 			errs[field] = err.Error()
 			return
 		}
+		used[field] = map[string]bool{}
 		for _, p := range parts {
-			if p.token && !tokens[p.name] && !(tokens["season:0"] && paddedToken.MatchString(p.name)) {
+			if !p.token {
+				continue
+			}
+			if !tokens[p.name] && !(tokens["season:0"] && paddedToken.MatchString(p.name)) {
 				errs[field] = fmt.Sprintf("unknown token {%s}", p.raw)
 				return
 			}
+			name, _, _ := strings.Cut(p.name, ":")
+			used[field][name] = true
 		}
 	}
 	check("movieFolder", c.MovieFolder, movieTokenSet)
@@ -141,10 +188,7 @@ func (c Config) Validate() FieldErrors {
 	check("standardEpisode", c.StandardEpisode, seriesTokenSet)
 	check("dailyEpisode", c.DailyEpisode, seriesTokenSet)
 	check("animeEpisode", c.AnimeEpisode, seriesTokenSet)
-	if len(errs) == 0 {
-		return nil
-	}
-	return errs
+	return errs, used
 }
 
 // Load reads the stored config; missing or empty fields take Default values.
@@ -169,7 +213,9 @@ func Load(get func(string) (string, error)) (Config, error) {
 			*f.v = *f.def
 		}
 	}
-	if errs := c.Validate(); errs != nil {
+	// Only syntax is enforced here, so a stored config that lacks the
+	// uniqueness tokens keeps the library importing; Save enforces them.
+	if errs, _ := c.validateSyntax(); len(errs) > 0 {
 		return Config{}, fmt.Errorf("stored naming config: %w", errs)
 	}
 	return c, nil

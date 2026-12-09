@@ -158,6 +158,46 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestValidateRequiresIdentifyingTokens(t *testing.T) {
+	cases := []struct {
+		field  string
+		change func(*Config)
+		ok     bool
+	}{
+		{"movieFile", func(c *Config) { c.MovieFolder, c.MovieFile = "Movies", "{Movie Title}" }, false},
+		{"movieFile", func(c *Config) { c.MovieFolder, c.MovieFile = "{Release Year}", "{Quality Full}" }, false},
+		{"movieFile", func(c *Config) { c.MovieFolder, c.MovieFile = "{Movie Title}", "{Movie CleanTitle} {tmdb-{TmdbId}}" }, true},
+		{"movieFile", func(c *Config) { c.MovieFolder, c.MovieFile = "{Movie TitleThe} ({Release Year})", "{Quality Full}" }, true},
+		{"standardEpisode", func(c *Config) { c.StandardEpisode = "{Series Title} - {Episode Title}" }, false},
+		{"standardEpisode", func(c *Config) { c.StandardEpisode = "{Series Title} - E{episode:00}" }, false},
+		{"standardEpisode", func(c *Config) { c.StandardEpisode = "{Series Title} {season:0}x{episode:000}" }, true},
+		{"dailyEpisode", func(c *Config) { c.DailyEpisode = "{Series Title} - {Episode Title}" }, false},
+		{"dailyEpisode", func(c *Config) { c.DailyEpisode = "{Series Title} {Air Date}" }, true},
+		{"animeEpisode", func(c *Config) { c.AnimeEpisode = "{Series Title} - {Episode Title}" }, false},
+		{"animeEpisode", func(c *Config) { c.AnimeEpisode = "{Series Title} - {absolute:000}" }, true},
+	}
+	for _, tc := range cases {
+		c := Default()
+		tc.change(&c)
+		errs := c.Validate()
+		if tc.ok && errs != nil {
+			t.Errorf("%+v: unexpected %v", c, errs)
+		}
+		if !tc.ok && errs[tc.field] == "" {
+			t.Errorf("%+v: want an error for %s, got %v", c, tc.field, errs)
+		}
+	}
+	c := Default()
+	c.StandardEpisode = "{Series Title}"
+	if err := Save(func(string, string) error { return nil }, c); err == nil {
+		t.Fatal("a colliding episode format was saved")
+	}
+	raw := `{"standardEpisode":"{Series Title}"}`
+	if _, err := Load(func(string) (string, error) { return raw, nil }); err != nil {
+		t.Fatalf("a stored config without the identifying tokens must still load: %v", err)
+	}
+}
+
 func TestLoadSave(t *testing.T) {
 	store := map[string]string{}
 	get := func(k string) (string, error) { return store[k], nil }
