@@ -1,4 +1,4 @@
-import { downloadLabel, fmtScore, formatBytes, formatETA, intentLabel, switchActivationLabel, switchKindLabel } from '../../services/format';
+import { downloadLabel, fmtScore, formatBytes, formatETA, intentLabel, isUnhealthy, switchActivationLabel, switchKindLabel } from '../../services/format';
 import { etaOf, liveMeta, needsYou, reasonOf } from '../../data/downloads';
 import { routes } from '../../data/routes';
 import type { CutoffUnmetRecord, DownloadRow } from '../../types';
@@ -146,7 +146,7 @@ export function telemetryOf(row: DownloadRow): [string, string][] {
 
 export function healthOf(row: DownloadRow): string {
     const a = row.attempt;
-    if (!a?.healthState || a.healthState === 'healthy') return '';
+    if (!a || !isUnhealthy(a.healthState)) return '';
     return intentLabel(a.healthReason || a.healthState);
 }
 

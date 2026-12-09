@@ -127,7 +127,7 @@ test('switching scope loads that scope', async () => {
 });
 
 test('transfer details and release decisions sit in quiet disclosures', async () => {
-    const el = await mount([row({ intentId: 5, ...movie(5, 'Heat'), attempt: { number: 2, state: 'attempt.active', reason: '', progress: 0.1, seeds: 3, healthState: 'unhealthy', healthReason: 'no_progress' },
+    const el = await mount([row({ intentId: 5, ...movie(5, 'Heat'), attempt: { number: 2, state: 'attempt.active', reason: '', progress: 0.1, seeds: 3, healthState: 'suspect', healthReason: 'no_progress' },
         switchDecisions: [{ kind: 'trial', toRelease: 'B', fromScore: 1, toScore: 2, activationState: 'activated', occurredAt: '2026-01-01T00:00:00Z' }] })], true);
     (root(el).querySelector('.item') as HTMLElement).click();
     await el.updateComplete;
@@ -192,4 +192,19 @@ test('cutoff unmet: empty and error states', async () => {
     const s = root(failed).querySelector('ds-state')!;
     expect(s.getAttribute('kind')).toBe('error');
     expect(s.querySelector('button')?.textContent).toBe('Try again');
+});
+
+test('keeps polling when nothing is active so new requests show up', async () => {
+    const ticks: Array<() => void> = [];
+    const interval = spyOn(window, 'setInterval').mockImplementation(((fn: () => void) => { ticks.push(fn); return 1; }) as unknown as typeof window.setInterval);
+    try {
+        await mount([row({ intentId: 9, state: 'intent.fulfilled', active: false })]);
+        const list = API.downloads.list as unknown as { mock: { calls: unknown[] } };
+        const before = list.mock.calls.length;
+        ticks.forEach(t => t());
+        await new Promise(r => setTimeout(r, 0));
+        expect(list.mock.calls.length).toBeGreaterThan(before);
+    } finally {
+        interval.mockRestore();
+    }
 });

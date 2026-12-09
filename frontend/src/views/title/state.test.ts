@@ -14,7 +14,7 @@ test('standing: library, needs you, downloading, checking, wanted, cancelled', (
     expect(standingOf({ state: 'intent.wanted', hasFile: true }).phase).toBe('library');
     expect(standingOf({ state: 'intent.needs_attention', hasFile: false })).toMatchObject({ phase: 'needs', signal: true, eyebrow: 'Needs you' });
     expect(standingOf({ state: 'intent.wanted', hasFile: false, attempt: attempt({ state: 'failed' }) }).phase).toBe('needs');
-    expect(standingOf({ state: 'intent.attempting', hasFile: false, attempt: attempt({ healthState: 'stalled' }) }).phase).toBe('needs');
+    expect(standingOf({ state: 'intent.attempting', hasFile: false, attempt: attempt({ healthState: 'suspect' }) }).phase).toBe('needs');
     expect(standingOf({ state: 'intent.attempting', hasFile: false, degradation: { system: 'qBittorrent', reason: 'down' } }).signal).toBe(true);
     expect(standingOf({ state: 'intent.attempting', hasFile: false, attempt: attempt() }).eyebrow).toBe('Downloading');
     expect(standingOf({ state: 'intent.attempting', hasFile: false, attempt: attempt({ state: 'verifying' }) }).eyebrow).toBe('Checking file');

@@ -1,4 +1,4 @@
-import { candidateReason, downloadComponentLabel, downloadDispositionLabel, fmtScore, formatBytes, formatETA, intentLabel, scoreLabel } from '../../services/format';
+import { candidateReason, downloadComponentLabel, downloadDispositionLabel, fmtScore, formatBytes, formatETA, intentLabel, isUnhealthy, scoreLabel } from '../../services/format';
 import type { EpisodeOperationAction, EpisodeOperations, EpisodeProjection, EpisodeQualityVersion, MovieCandidate, MovieOperationAction, MinimumAvailability, Movie, MovieScoreComponent, SeasonDetail } from '../../types';
 
 export const code = (value?: string) => (value ?? '').replace(/^(intent|attempt)\./, '');
@@ -26,7 +26,7 @@ const CHECKING = new Set(['awaiting_verification', 'verifying', 'verified']);
 export function standingOf(f: Fulfilment): Standing {
     const state = code(f.state);
     const attempt = code(f.attempt?.state);
-    const unhealthy = !!f.attempt?.healthState && f.attempt.healthState !== 'healthy' && (MOVING.has(attempt) || CHECKING.has(attempt));
+    const unhealthy = isUnhealthy(f.attempt?.healthState) && (MOVING.has(attempt) || CHECKING.has(attempt));
     if (f.hasFile || state === 'fulfilled') return { phase: 'library', eyebrow: 'In library', signal: false };
     if (state === 'needs_attention' || attempt === 'failed' || unhealthy || f.degradation) return { phase: 'needs', eyebrow: 'Needs you', signal: true };
     if (state === 'cancelled') return { phase: 'cancelled', eyebrow: 'Cancelled', signal: false };
