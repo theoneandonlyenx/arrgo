@@ -91,6 +91,60 @@ func TestDownloaderReconciliationExternalDeletionFailsWithoutFulfillment(t *test
 	}
 }
 
+// qBittorrent briefly reports missingFiles while a late storage mount comes
+// up. One error sample must not fail the attempt; a lasting one must, and must
+// not strand the intent at attempting with nothing live.
+func TestDownloaderReconciliationErrorMustPersistBeforeFailing(t *testing.T) {
+	window := fulfillment.DefaultHealthPolicy().NoProgressWindow
+	t.Run("transient missing files recovers", func(t *testing.T) {
+		app := NewApp(t, "test-api-key")
+		attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-missingfiles-transient", "reconcile-missingfiles-transient")
+		app.QBit.AddTorrent(attempt.DownloaderHash, "Late.Mount", "/downloads", "movies")
+		app.QBit.SetProgress(attempt.DownloaderHash, 1, "missingFiles")
+		repo := fulfillment.NewRepository(app.DB.DB)
+
+		processReconciliation(t, app)
+		app.Clock.Advance(window / 2)
+		processReconciliation(t, app)
+		if got, _ := repo.GetAttempt(attempt.ID); got.State != fulfillment.AttemptQueued {
+			t.Fatalf("attempt after brief error = %s/%s, want queued", got.State, got.Reason)
+		}
+
+		app.QBit.SetComplete(attempt.DownloaderHash)
+		app.Clock.Advance(time.Minute)
+		processReconciliation(t, app)
+		if got, _ := repo.GetAttempt(attempt.ID); got.State != fulfillment.AttemptAwaitingVerification {
+			t.Fatalf("attempt after mount recovered = %s/%s, want awaiting verification", got.State, got.Reason)
+		}
+	})
+	t.Run("lasting error fails and hands the intent to retry", func(t *testing.T) {
+		app := NewApp(t, "test-api-key")
+		attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-missingfiles-lasting", "reconcile-missingfiles-lasting")
+		app.QBit.AddTorrent(attempt.DownloaderHash, "Gone.Mount", "/downloads", "movies")
+		app.QBit.SetProgress(attempt.DownloaderHash, 0.5, "missingFiles")
+		repo := fulfillment.NewRepository(app.DB.DB)
+
+		processReconciliation(t, app)
+		app.Clock.Advance(window)
+		if err := app.Reconciler.Reconcile(context.Background()); err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
+		if got, _ := repo.GetAttempt(attempt.ID); got.State != fulfillment.AttemptFailed || got.Reason != fulfillment.ReasonAttemptFailedDownloaderError {
+			t.Fatalf("attempt after lasting error = %s/%s, want failed/downloader error", got.State, got.Reason)
+		}
+		intent, err := repo.GetIntent(attempt.IntentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if intent.State == fulfillment.IntentAttempting {
+			t.Fatal("intent stranded at attempting with no live attempt")
+		}
+		if _, err := repo.GetRetryState(attempt.IntentID); err != nil {
+			t.Fatalf("retry state = %v, want scheduled", err)
+		}
+	})
+}
+
 func TestDownloaderReconciliationTracksExternalRenameByHash(t *testing.T) {
 	app := NewApp(t, "test-api-key")
 	attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-rename", "reconcile-rename")
