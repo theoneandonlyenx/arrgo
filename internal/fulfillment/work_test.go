@@ -650,3 +650,39 @@ func TestWorkClaimedThenCancelledSkipped(t *testing.T) {
 		t.Errorf("state %s, want cancelled", cur.State)
 	}
 }
+
+func TestSlowWorkIsNotRunAgain(t *testing.T) {
+	repo, eng, clock, _ := newEngineFixture(t)
+	sched := NewScheduler(repo, clock)
+	first := mustCreateIntentCmd(t, eng, "tmdb:701")
+	second := mustCreateIntentCmd(t, eng, "tmdb:702")
+	runs := map[int64]int{}
+	sched.RegisterHandler("slow", func(ctx context.Context, w *WorkItem) error {
+		runs[w.IntentID]++
+		clock.Advance(45 * time.Second) // a paced search across several indexers
+		return nil
+	})
+	for _, intent := range []*Intent{first, second} {
+		if _, err := sched.Enqueue("slow", intent.ID, nil, clock.Now(), 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := sched.ProcessDue(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		clock.Advance(5 * time.Second)
+	}
+	if runs[first.ID] != 1 || runs[second.ID] != 1 {
+		t.Fatalf("runs = %v, want each slow item once", runs)
+	}
+	items, err := repo.ListWorkItems()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.Kind == "slow" && item.State != WorkDone {
+			t.Fatalf("slow item %d left %s", item.ID, item.State)
+		}
+	}
+}
