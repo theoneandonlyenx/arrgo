@@ -87,6 +87,19 @@ func (c *DownloadRankingController) Evaluate(ctx context.Context, attemptID int6
 		return nil, err
 	}
 	plan := c.decide(attempt, health, samples, entries, rankings, blacklists, switches, nil, now)
+	if plan.kind == SwitchKeep || plan.kind == SwitchNoAlternative {
+		// A repeated keep changes nothing: do not append a decision row and
+		// ranking snapshot on every evaluation.
+		decisions, err := c.repo.ListCandidateSwitchDecisions(intent.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(decisions) > 0 {
+			if last := decisions[0]; last.FromAttemptID == attempt.ID && last.DecisionKind == plan.kind && last.Reason == plan.reason {
+				return last, nil
+			}
+		}
+	}
 	decision, err := c.applyPlan(ctx, attempt, intent, plan, idempotencyKey)
 	if err != nil {
 		return nil, err
@@ -453,6 +466,23 @@ func (c *DownloadRankingController) decide(
 		plan.toScore = best.DownloadScore
 		plan.fromScore = plan.current.DownloadScore
 		plan.margin = best.DownloadScore - plan.current.DownloadScore
+		return plan
+	}
+
+	// A failed current torrent's unknown score components (no ETA, unknown
+	// availability) must not let it tie an untried candidate: any viable
+	// untried alternative beats it without a margin.
+	for _, alt := range eligible {
+		if alt.Disposition != CandidateUnobserved {
+			continue
+		}
+		plan.kind = SwitchTrial
+		plan.reason = "current_failed"
+		plan.toEntry = entryByHash(entries, alt.CanonicalHash)
+		plan.winner = alt
+		plan.toScore = alt.DownloadScore
+		plan.fromScore = plan.current.DownloadScore
+		plan.margin = alt.DownloadScore - plan.current.DownloadScore
 		return plan
 	}
 
