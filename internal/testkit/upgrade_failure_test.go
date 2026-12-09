@@ -68,3 +68,19 @@ func TestUpgradeAbandonedIsRefusedWithoutAnUpgrade(t *testing.T) {
 		t.Fatal("a never-imported intent reached fulfilled without verification")
 	}
 }
+
+// A poorly seeded release is never worth an upgrade, however good its quality.
+func TestUpgradeSkipsPenalisedReleases(t *testing.T) {
+	app := NewApp(t, "upgrade-skips-penalised")
+	wireUpgrades(t, app)
+	fulfilledBelowCutoff(t, app, 991904)
+	oneSeeder := 1
+	app.Indexer.SetResults("Upgrade Movie 2026", []indexer.Torrent{
+		{Name: "Upgrade.Movie.2026.1080p.BluRay.x264-GRP", Magnet: "magnet:?xt=urn:btih:" + upgradeHash + "&dn=a", SizeBytes: 8 << 30, Seeds: oneSeeder, ReportedSeeds: &oneSeeder},
+	})
+	sweepAfter(t, app, 0)
+	sweepAfter(t, app, 24*time.Hour)
+	if addedUpgrade(app) {
+		t.Fatal("grabbed a one-seeder as a quality upgrade")
+	}
+}
