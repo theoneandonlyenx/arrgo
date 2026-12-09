@@ -73,7 +73,7 @@ func TestDownloaderReconciliationExternalDeletionFailsWithoutFulfillment(t *test
 	app := NewApp(t, "test-api-key")
 	attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-deleted", "reconcile-deleted")
 
-	processReconciliation(t, app)
+	reconcileUntilMissingConfirmed(t, app)
 	repo := fulfillment.NewRepository(app.DB.DB)
 	got, err := repo.GetAttempt(attempt.ID)
 	if err != nil {
@@ -143,6 +143,74 @@ func TestDownloaderReconciliationErrorMustPersistBeforeFailing(t *testing.T) {
 			t.Fatalf("retry state = %v, want scheduled", err)
 		}
 	})
+}
+
+// One list can miss a torrent (a client restarting, a switched host). The
+// attempt is replaced only after consecutive successful lists, counted
+// durably across a restart.
+func TestDownloaderReconciliationMissingNeedsConsecutiveListsAcrossRestart(t *testing.T) {
+	app := NewApp(t, "test-api-key")
+	attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-missing-streak", "reconcile-missing-streak")
+	app.QBit.AddTorrent(attempt.DownloaderHash, "Blip.Movie", "/downloads", "movies")
+	requireState := func(want fulfillment.AttemptState) {
+		t.Helper()
+		got, err := fulfillment.NewRepository(app.DB.DB).GetAttempt(attempt.ID)
+		if err != nil || got.State != want {
+			t.Fatalf("attempt = %#v, %v; want %s", got, err, want)
+		}
+	}
+
+	app.QBit.RemoveTorrent(attempt.DownloaderHash)
+	processReconciliation(t, app)
+	requireState(fulfillment.AttemptQueued)
+
+	// The torrent reappears: the streak ends.
+	app.QBit.AddTorrent(attempt.DownloaderHash, "Blip.Movie", "/downloads", "movies")
+	app.Clock.Advance(time.Minute)
+	processReconciliation(t, app)
+	requireState(fulfillment.AttemptActive)
+
+	app.QBit.RemoveTorrent(attempt.DownloaderHash)
+	app.Clock.Advance(time.Minute)
+	processReconciliation(t, app)
+	app.Restart(t)
+	app.Clock.Advance(time.Minute)
+	processReconciliation(t, app)
+	requireState(fulfillment.AttemptActive)
+	app.Clock.Advance(time.Minute)
+	processReconciliation(t, app)
+	got, err := fulfillment.NewRepository(app.DB.DB).GetAttempt(attempt.ID)
+	if err != nil || got.State != fulfillment.AttemptFailed || got.Reason != fulfillment.ReasonAttemptFailedMissing {
+		t.Fatalf("attempt after a confirmed absence = %#v, %v; want failed missing", got, err)
+	}
+}
+
+// A finished attempt awaiting verification is the verifier's to judge; a
+// missing torrent does not replace it from reconciliation.
+func TestDownloaderReconciliationLeavesMissingFinishedAttemptToVerifier(t *testing.T) {
+	app := NewApp(t, "test-api-key")
+	attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:reconcile-missing-finished", "reconcile-missing-finished")
+	if _, _, err := app.Fulfillment.ApplyAttemptTransition(fulfillment.TransitionCommand{
+		EntityID: attempt.ID, To: fulfillment.AttemptAwaitingVerification.State(), Reason: fulfillment.ReasonAttemptObservedComplete, Actor: fulfillment.ActorSystem,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range missingConfirmLists + 1 {
+		if i > 0 {
+			app.Clock.Advance(time.Minute)
+		}
+		if err := app.Reconciler.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := fulfillment.NewRepository(app.DB.DB).GetAttempt(attempt.ID)
+	if err != nil || got.State != fulfillment.AttemptAwaitingVerification {
+		t.Fatalf("attempt = %#v, %v; want awaiting verification", got, err)
+	}
+	health, err := app.Reconciler.DownloaderHealth()
+	if err != nil || health.Reason != "" {
+		t.Fatalf("downloader health = %#v, %v; want no failed observations", health, err)
+	}
 }
 
 func TestDownloaderReconciliationTracksExternalRenameByHash(t *testing.T) {
@@ -238,6 +306,22 @@ func processReconciliation(t *testing.T, app *App) {
 	}
 	if processed != 1 {
 		t.Fatalf("processed work = %d, want 1", processed)
+	}
+}
+
+// missingConfirmLists mirrors the consecutive successful lists the reconciler
+// needs before it treats a torrent as gone.
+const missingConfirmLists = 3
+
+// reconcileUntilMissingConfirmed runs the reconciliation passes, one cadence
+// apart, that confirm a torrent's absence.
+func reconcileUntilMissingConfirmed(t *testing.T, app *App) {
+	t.Helper()
+	for i := range missingConfirmLists {
+		if i > 0 {
+			app.Clock.Advance(time.Minute)
+		}
+		processReconciliation(t, app)
 	}
 }
 
