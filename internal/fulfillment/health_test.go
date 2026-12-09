@@ -234,6 +234,44 @@ func TestAttemptHealthEvaluatorSkipsTerminalAttempt(t *testing.T) {
 	}
 }
 
+// qBittorrent queues downloads beyond its active limit, and a user may pause
+// one: the time it is held is not counted against the torrent.
+func TestAttemptHealthQueuedOrPausedTorrentWaitsWithoutFailureClock(t *testing.T) {
+	for _, raw := range []string{"queuedDL", "pausedDL", "checkingDL", "moving"} {
+		t.Run(raw, func(t *testing.T) {
+			repo, engine, clock, _ := newEngineFixture(t)
+			attempt := seedQueuedReconcileAttempt(t, engine, "held-"+raw, "held-"+raw, "/downloads")
+			evaluator, err := NewAttemptHealthEvaluator(repo, DefaultHealthPolicy())
+			if err != nil {
+				t.Fatal(err)
+			}
+			observe := func(torrent downloader.Torrent) *AttemptHealth {
+				t.Helper()
+				h, err := evaluator.Evaluate(&AttemptObservation{AttemptID: attempt.ID, Status: ObservationPresent, Torrent: torrent, ObservedAt: clock.Now()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return h
+			}
+			held := downloader.Torrent{State: downloader.NormalizeTorrentState(raw), RawState: raw, Progress: 0.3, Size: 1000, AmountLeft: 700, Availability: -1}
+			for i := 0; i <= 30; i++ {
+				if h := observe(held); h.State != "waiting" {
+					t.Fatalf("held t+%dm = %s/%s, want waiting", i, h.State, h.Reason)
+				}
+				clock.Advance(time.Minute)
+			}
+			released := held
+			released.State, released.ConnectedPeers = downloader.StateDownloading, 1
+			for i := 0; i < 5; i++ {
+				if h := observe(released); h.State == "failed" || h.State == "suspect" {
+					t.Fatalf("released t+%dm = %s/%s: held time counted against it", i, h.State, h.Reason)
+				}
+				clock.Advance(time.Minute)
+			}
+		})
+	}
+}
+
 // A torrent resumed or returned to by a new attempt may have been added hours
 // ago; its grace and switch dwell count from this attempt's first sample.
 func TestAttemptHealthGraceCountsFromAttemptFirstSampleNotTorrentAddedAt(t *testing.T) {
