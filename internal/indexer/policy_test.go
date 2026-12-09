@@ -3,6 +3,7 @@ package indexer
 import (
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -863,5 +864,24 @@ func TestEvaluatePolicyBatchesNeedAHealthySwarm(t *testing.T) {
 	}
 	if weak, dead := evaluate("Dash Club Episode 1-129 720p", 2, 200), evaluate("Dash Club Episode 1-129 1080p", 0, 200); weak.Total <= dead.Total {
 		t.Fatalf("a seeded batch %v must outrank an unseeded better-quality one %v", weak.Total, dead.Total)
+	}
+}
+
+func TestRoundedSizesFromTwoIndexersKeepSizeChecks(t *testing.T) {
+	allowMulti := true
+	policy := Policy{AllowMultiLanguage: &allowMulti, PreferredSizeBytes: 6 << 30}
+	seeds := 40
+	name := "Movie 1999 1080p BluRay x264-GRP"
+	listed := func(sizes ...int64) PolicyEvaluation {
+		var torrents []Torrent
+		for i, size := range sizes {
+			torrents = append(torrents, Torrent{Name: name, Source: "indexer-" + strconv.Itoa(i), SizeBytes: size, ReportedSeeds: &seeds, Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"})
+		}
+		return EvaluatePolicy(NormalizeCandidates(torrents)[0], policy)
+	}
+	one := listed(40 << 30)
+	two := listed(40<<30, 40<<30+12<<10)
+	if got, want := component(two, "size").Score, component(one, "size").Score; got != want {
+		t.Fatalf("size score on two indexers = %v, on one = %v; rounding must not switch size checks off", got, want)
 	}
 }
