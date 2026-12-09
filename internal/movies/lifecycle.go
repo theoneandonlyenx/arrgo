@@ -98,7 +98,8 @@ func (l *Lifecycle) Upsert(movie *Movie) (bool, error) {
 			return false, err
 		}
 	}
-	if movie.Monitored && intent.State == fulfillment.IntentCancelled {
+	reopened := movie.Monitored && intent.State == fulfillment.IntentCancelled
+	if reopened {
 		reopened, _, err := l.engine.ApplyIntentTransition(fulfillment.TransitionCommand{
 			EntityID: intent.ID, To: fulfillment.IntentWanted.State(), Reason: fulfillment.ReasonMonitoringReenabled,
 			Actor: fulfillment.ActorSystem, IdempotencyKey: fmt.Sprintf("movie-intake-reopen:%d:%d", intent.ID, intent.PolicyVersion),
@@ -115,7 +116,9 @@ func (l *Lifecycle) Upsert(movie *Movie) (bool, error) {
 		}
 	}
 	previousSearchEligible := existing != nil && l.eligible(existing, intent)
-	reschedule := existing == nil || previousSearchEligible != l.eligible(movie, intent) || !sameAvailability(existing, movie)
+	// A reopened intent needs its search again: the work row from before the removal
+	// is done or cancelled, and schedule only reschedules when told to.
+	reschedule := existing == nil || reopened || previousSearchEligible != l.eligible(movie, intent) || !sameAvailability(existing, movie)
 	if err := l.schedule(movie, intent, reschedule); err != nil {
 		return false, err
 	}
