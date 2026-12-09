@@ -405,7 +405,7 @@ func (c *DownloadRankingController) decide(
 	best := eligible[0]
 
 	// Dwell: minimum time on the current torrent before a health switch.
-	if dwell := now.Sub(health.GraceOriginAt); dwell < c.policy.SwitchDwell {
+	if dwell := now.Sub(healthClockOrigin(health)); dwell < c.policy.SwitchDwell {
 		plan.kind = SwitchKeep
 		plan.reason = "switch_dwell_not_met"
 		plan.refresh = true

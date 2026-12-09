@@ -127,6 +127,7 @@ type healthEvidencePayload struct {
 	PredictedSeconds     float64              `json:"predicted_seconds,omitempty"`
 	PredictedUnknown     bool                 `json:"predicted_unknown"`
 	LastProgressAt       time.Time            `json:"last_progress_at,omitempty"`
+	HeldAt               time.Time            `json:"held_at,omitempty"`
 	Condition            string               `json:"condition"`
 	PoorSince            map[string]time.Time `json:"poor_since,omitempty"`
 	SourceObservationIDs []string             `json:"source_observation_ids,omitempty"`
@@ -190,12 +191,23 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 	} else if len(history) > 0 {
 		first = history[0].ObservedAt
 	}
-	elapsed := now.Sub(first)
-
 	prior := healthEvidencePayload{}
 	if previous != nil {
 		_ = json.Unmarshal(previous.Evidence, &prior)
 	}
+	// Time the client holds the torrent (queue slot, pause, move, recheck) is
+	// not swarm evidence: the grace, dwell and no-progress clocks restart when
+	// it is released. grace_origin_at is write-once, so the release point
+	// persists in the evidence.
+	heldAt := prior.HeldAt
+	held, heldReason := clientHeld(t)
+	if held {
+		heldAt = now
+	}
+	if heldAt.After(first) {
+		first = heldAt
+	}
+	elapsed := now.Sub(first)
 
 	var est throughputEstimate
 	var pred time.Duration
@@ -207,6 +219,8 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 		state, reason = "complete", "downloader_complete"
 	} else if t.State == downloader.StateError {
 		state, reason = "failed", "downloader_error"
+	} else if held {
+		state, reason = "waiting", heldReason
 	} else if t.State == downloader.StateMetadata && elapsed < e.policy.MetadataGrace {
 		state, reason = "waiting", "metadata_grace"
 	} else if t.State == downloader.StateMetadata {
@@ -259,6 +273,7 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 		PredictedSeconds:     pred.Seconds(),
 		PredictedUnknown:     !predKnown,
 		LastProgressAt:       latestProgress,
+		HeldAt:               heldAt,
 		Condition:            reason,
 		PoorSince:            poorSince,
 		SourceObservationIDs: est.observationIDs,
@@ -266,6 +281,32 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 	payload, _ := json.Marshal(evidence)
 	return &AttemptHealth{AttemptID: o.AttemptID, State: state, Reason: reason, PolicyVersion: e.policy.Version,
 		ObservedAt: now, DecidedAt: now, NextEvaluationAt: now.Add(e.policy.NextEvaluationInterval), GraceOriginAt: first, Evidence: payload}
+}
+
+// healthClockOrigin is when the attempt's current observation clock started:
+// its first sample, or its latest release from a client hold.
+func healthClockOrigin(h *AttemptHealth) time.Time {
+	var evidence healthEvidencePayload
+	_ = json.Unmarshal(h.Evidence, &evidence)
+	if evidence.HeldAt.After(h.GraceOriginAt) {
+		return evidence.HeldAt
+	}
+	return h.GraceOriginAt
+}
+
+// clientHeld reports a torrent the downloader itself is holding back: queued
+// for a slot (qBittorrent runs few downloads at once by default), paused, or
+// moving/rechecking its files. It is waiting, never failing.
+func clientHeld(t downloader.Torrent) (bool, string) {
+	switch {
+	case t.State == downloader.StateQueued:
+		return true, "downloader_queued"
+	case t.State == downloader.StatePaused:
+		return true, "downloader_paused"
+	case t.IsSettling():
+		return true, "downloader_settling"
+	}
+	return false, ""
 }
 
 // conditionAssessment is one active health condition's contribution to the
