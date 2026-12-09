@@ -129,6 +129,9 @@ func (c *RetryController) Schedule(intentID int64, class RetryFailureClass, elig
 	if intent.State == IntentCancelled || intent.State == IntentFulfilled {
 		return nil
 	}
+	if abandoned, err := c.abandonFailedUpgrade(intent); err != nil || abandoned {
+		return err
+	}
 	if intent.State == IntentAttempting {
 		if _, _, err := c.engine.ApplyIntentTransition(TransitionCommand{EntityID: intentID, To: IntentWanted.State(), Reason: ReasonRetryScheduled, Actor: ActorSystem, IdempotencyKey: fmt.Sprintf("retry-release:%d:%d", intentID, now.UnixNano())}); err != nil {
 			return err
@@ -146,6 +149,29 @@ func (c *RetryController) Schedule(intentID int64, class RetryFailureClass, elig
 		state.Guidance = guidanceFor(class)
 	}
 	return c.scheduleState(state)
+}
+
+// abandonFailedUpgrade returns an intent whose quality upgrade failed to the
+// file it already has. Retrying as if nothing were imported searched forever and
+// could grab a release no better than the current file; the upgrade sweep tries
+// again on its own schedule, and the failed release stays blacklisted.
+func (c *RetryController) abandonFailedUpgrade(intent *Intent) (bool, error) {
+	if intent.State != IntentAttempting && intent.State != IntentWanted {
+		return false, nil
+	}
+	if live, err := c.repo.CountNonTerminalAttempts(intent.ID); err != nil || live > 0 {
+		return false, err
+	}
+	upgrading, err := c.repo.InQualityUpgrade(intent.ID)
+	if err != nil || !upgrading {
+		return false, err
+	}
+	if _, _, err := c.engine.ApplyIntentTransition(TransitionCommand{EntityID: intent.ID, To: IntentFulfilled.State(), Reason: ReasonQualityUpgradeAbandoned,
+		Actor: ActorSystem, IdempotencyKey: fmt.Sprintf("upgrade-abandoned:%d:%d", intent.ID, intent.PolicyVersion)}); err != nil {
+		return false, err
+	}
+	_ = c.repo.DeleteRetryState(intent.ID)
+	return true, nil
 }
 
 func (c *RetryController) scheduleState(state *RetryState) error {
@@ -203,6 +229,11 @@ func (c *RetryController) handle(ctx context.Context, item *WorkItem) error {
 	}
 	if intent.State == IntentCancelled || intent.State == IntentFulfilled {
 		_ = c.repo.DeleteRetryState(item.IntentID)
+		return finish()
+	}
+	if abandoned, err := c.abandonFailedUpgrade(intent); err != nil {
+		return err
+	} else if abandoned {
 		return finish()
 	}
 	now := c.clock.Now()

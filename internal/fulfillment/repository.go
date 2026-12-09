@@ -2486,6 +2486,23 @@ func (r *Repository) ListIncompleteImportPlans() ([]*ImportPlan, error) {
 	return plans, rows.Err()
 }
 
+// InQualityUpgrade reports whether the intent's last exit from fulfilled was a
+// quality upgrade, so its verified, imported file is still the current one. Any
+// other exit (a missing file) means the file can no longer be trusted.
+func (r *Repository) InQualityUpgrade(intentID int64) (bool, error) {
+	var reason string
+	err := r.exec().QueryRow(`SELECT reason FROM fulfillment_transitions
+		WHERE entity_type=? AND entity_id=? AND from_state=? ORDER BY id DESC LIMIT 1`,
+		EntityIntent, intentID, string(IntentFulfilled)).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check quality upgrade: %w", err)
+	}
+	return reason == ReasonQualityUpgradeRequested, nil
+}
+
 // DeleteFailedImportPlan removes a failed plan that imported no file; the
 // imported-file foreign key refuses the delete otherwise.
 func (r *Repository) DeleteFailedImportPlan(id int64) error {

@@ -112,6 +112,9 @@ func TestEngineAppliesEveryPermittedIntentTransition(t *testing.T) {
 		for _, edge := range edges {
 			intent := seedIntent(t, repo, IntentState(from))
 			reason := edge.Reasons[0]
+			if reason == ReasonQualityUpgradeAbandoned {
+				seedAbandonableUpgrade(t, repo, intent)
+			}
 			got, res, err := eng.ApplyIntentTransition(TransitionCommand{
 				EntityID: intent.ID, To: edge.To, Reason: reason, Actor: ActorSystem,
 			})
@@ -921,5 +924,18 @@ func TestEngineSearchRunTransitionStampsMetadata(t *testing.T) {
 	got, _ = repo.GetSearchRun(bad.ID)
 	if got.State != SearchFailed || got.Error != "indexer timeout" {
 		t.Errorf("failed run %+v missing error stamp", got)
+	}
+}
+
+// seedAbandonableUpgrade records what the abandon path requires: the intent left
+// fulfilled for a quality upgrade and still owns an imported attempt.
+func seedAbandonableUpgrade(t *testing.T, repo *Repository, intent *Intent) {
+	t.Helper()
+	now := time.Now().UTC()
+	if err := repo.AppendTransition(&Transition{EntityType: EntityIntent, EntityID: intent.ID, FromState: string(IntentFulfilled), ToState: string(IntentWanted), Reason: ReasonQualityUpgradeRequested, Actor: ActorSystem, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateAttempt(&DownloadAttempt{IntentID: intent.ID, AttemptNumber: 1, State: AttemptImported, Reason: ReasonAttemptImportCompleted}); err != nil {
+		t.Fatal(err)
 	}
 }

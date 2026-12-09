@@ -57,7 +57,10 @@ func TestNoPathBypassesVerification(t *testing.T) {
 			if tr.To != IntentFulfilled.State() {
 				continue
 			}
-			if from != IntentVerifying.State() {
+			// A failed quality upgrade returns to its already-verified file; the engine
+			// refuses this reason unless the intent left fulfilled for that upgrade and
+			// still owns an imported attempt.
+			if from != IntentVerifying.State() && !(len(tr.Reasons) == 1 && tr.Reasons[0] == ReasonQualityUpgradeAbandoned) {
 				t.Errorf("fulfilled reachable directly from %q — verification bypass", from)
 			}
 		}
@@ -294,7 +297,7 @@ func TestReasonsDocumentedAndUsed(t *testing.T) {
 		ReasonNeedsAttentionAllRejected, ReasonNeedsAttentionUnrecoverable,
 		ReasonCancelledByUser, ReasonCancelledExternal,
 		ReasonRetryFromNeedsAttention, ReasonRetryScheduled,
-		ReasonQualityUpgradeRequested, ReasonImportedMediaMissing,
+		ReasonQualityUpgradeRequested, ReasonQualityUpgradeAbandoned, ReasonImportedMediaMissing,
 		ReasonMonitoringReenabled,
 	}
 	creationReasons := []string{
