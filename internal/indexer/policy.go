@@ -318,7 +318,7 @@ func EvaluatePolicy(candidate NormalizedCandidate, policy Policy) PolicyEvaluati
 	evaluation.Components = append(evaluation.Components,
 		formats,
 		swarmComponent(seeds, seedsKnown),
-		sizeComponent(sizeBytes, bounds, skipped, sized),
+		sizeComponent(sizeBytes, bounds, skipped, sized, oversizeLimit(policy)),
 		verifiedComponent(candidate),
 	)
 	for _, component := range evaluation.Components {
@@ -472,14 +472,16 @@ func checkCodec(evaluation *PolicyEvaluation, readings []*parser.ParsedRelease, 
 	}
 }
 
+// reportedSeeds trusts the lowest count when indexers disagree: a stale high
+// count on one indexer must not rank a dead swarm as healthy.
 func reportedSeeds(candidate NormalizedCandidate) (int, bool) {
-	reported := -1
+	reported, known := 0, false
 	for _, torrent := range candidate.Provenance {
-		if torrent.ReportedSeeds != nil && *torrent.ReportedSeeds > reported {
-			reported = *torrent.ReportedSeeds
+		if torrent.ReportedSeeds != nil && (!known || *torrent.ReportedSeeds < reported) {
+			reported, known = *torrent.ReportedSeeds, true
 		}
 	}
-	return reported, reported >= 0
+	return reported, known
 }
 
 // swarmTier is a gate, not a ranking key: a poorly seeded release loses to any
@@ -670,13 +672,28 @@ func swarmComponent(seeds int, known bool) ScoreComponent {
 	return ScoreComponent{Name: "swarm", Score: score, Detail: fmt.Sprintf("%d reported seeders (untrusted)", seeds)}
 }
 
-func sizeComponent(sizeBytes int64, bounds sizeBounds, skipped string, sized bool) ScoreComponent {
+// oversizePenalty outweighs any quality, codec or format preference but stays
+// far below swarmTier, so an oversized release still beats a dead one.
+const oversizePenalty = 100000
+
+// oversizeLimit is twice an operator-set movie preferred size; zero means no limit.
+func oversizeLimit(policy Policy) int64 {
+	if policy.PreferredSizeBytes <= 0 || policy.Target != nil && policy.Target.Kind == TargetEpisode {
+		return 0
+	}
+	return 2 * policy.PreferredSizeBytes
+}
+
+func sizeComponent(sizeBytes int64, bounds sizeBounds, skipped string, sized bool, limit int64) ScoreComponent {
 	component := ScoreComponent{Name: "size", Score: 150}
 	switch {
 	case !sized:
 		component.Detail = skipped
 	case sizeBytes == 0:
 		component.Detail = "size unknown"
+	case limit > 0 && sizeBytes > limit:
+		component.Score = -oversizePenalty
+		component.Detail = fmt.Sprintf("size %s is over twice the preferred %s", formatBytes(sizeBytes), formatBytes(bounds.preferred))
 	default:
 		distance := math.Abs(math.Log(float64(sizeBytes) / float64(bounds.preferred)))
 		component.Score = roundScore(300 * math.Max(0, 1-distance/math.Log(8)))
