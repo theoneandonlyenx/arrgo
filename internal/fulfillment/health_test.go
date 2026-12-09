@@ -233,3 +233,18 @@ func TestAttemptHealthEvaluatorSkipsTerminalAttempt(t *testing.T) {
 		t.Fatalf("terminal health = %v, want absent", err)
 	}
 }
+
+// Progress is a 0..1 fraction; the amount_left fallback must not scale it as a
+// percentage.
+func TestEstimateThroughputDerivesAmountLeftFromFractionalProgress(t *testing.T) {
+	start := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	sample := func(at time.Time, progress float64) *AttemptObservation {
+		return &AttemptObservation{AttemptID: 1, Status: ObservationPresent, ObservedAt: at,
+			Torrent: downloader.Torrent{State: downloader.StateDownloading, Size: 6000, AmountLeft: -1, Progress: progress}}
+	}
+	now := start.Add(time.Minute)
+	est := estimateThroughput([]*AttemptObservation{sample(start, 0.1), sample(now, 0.2)}, now, DefaultHealthPolicy())
+	if est.speedBPS != 10 {
+		t.Fatalf("speed = %v B/s, want 10 (600 bytes in 60s)", est.speedBPS)
+	}
+}
