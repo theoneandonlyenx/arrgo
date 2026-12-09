@@ -132,6 +132,7 @@ func (l *Lifecycle) clearSeerr(ctx context.Context, intents []*fulfillment.Inten
 		byID[server.ID] = *server
 	}
 	done := map[string]bool{}
+	begun := false
 	for _, intent := range intents {
 		links, err := l.fulfillmentRepo.ListExternalLinksByIntent(intent.ID)
 		if err != nil {
@@ -151,6 +152,15 @@ func (l *Lifecycle) clearSeerr(ctx context.Context, intents []*fulfillment.Inten
 				continue
 			}
 			done[key] = true
+			// One rate-limited operation covers every delete; gating each call
+			// would rate-limit all but the first.
+			if client, ok := l.seerr.(fulfillment.ExternalOperationClient); ok && !begun {
+				if ctx, err = client.BeginOperation(ctx); err != nil {
+					warn("Seerr is busy or unreachable, so its request stays: %v", err)
+					return
+				}
+				begun = true
+			}
 			if link.MediaID != "" {
 				err = l.seerr.DeleteMedia(ctx, server, link.MediaID)
 			} else {

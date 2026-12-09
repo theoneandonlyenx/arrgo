@@ -517,9 +517,18 @@ func (s *RemovalService) cancelSeerr(ctx context.Context, op *RemovalOperation) 
 	if s.remote == nil {
 		return "pending_remote", "Seerr cancellation is not configured"
 	}
+	begun := false
 	for _, action := range actions {
 		if action.State == "confirmed" {
 			continue
+		}
+		// The read, delete and confirming read are one rate-limited operation;
+		// gating each call would always rate-limit the delete.
+		if client, ok := s.remote.(fulfillment.ExternalOperationClient); ok && !begun {
+			if ctx, err = client.BeginOperation(ctx); err != nil {
+				return s.recordCancellationError(action, err)
+			}
+			begun = true
 		}
 		server := fulfillment.ExternalServer{ID: action.ServerID, Source: "seerr", ServerKey: action.ServerKey, BaseURL: action.BaseURL}
 		requests, err := s.remote.ListRequests(ctx, server)
