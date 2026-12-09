@@ -495,12 +495,14 @@ func projectActions(intent *fulfillment.Intent, paused bool, attempt *OperationA
 	for _, candidate := range candidates {
 		accepted = accepted || candidate.Accepted
 	}
-	if intent.State == fulfillment.IntentWanted && accepted {
-		add("choose_candidate", "Choose candidate", attempt == nil || attempt.State == string(fulfillment.AttemptFailed), "An active attempt must finish before choosing another candidate.")
+	if (intent.State == fulfillment.IntentWanted || intent.State == fulfillment.IntentAttempting) && accepted {
+		// While a download runs, choosing switches to the chosen release the same reversible way
+		// "try another release" does: the current torrent is paused, never deleted.
+		add("choose_candidate", "Choose candidate", true, "")
 	}
 	if attempt != nil {
 		switch attempt.State {
-		case string(fulfillment.AttemptQueued), string(fulfillment.AttemptActive):
+		case string(fulfillment.AttemptPending), string(fulfillment.AttemptQueued), string(fulfillment.AttemptActive):
 			add("try_another_release", "Try another release", true, "")
 		case string(fulfillment.AttemptFailed):
 			add("replace", "Blacklist release", true, "")
