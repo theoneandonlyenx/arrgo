@@ -1,6 +1,7 @@
 package rename
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -125,7 +126,15 @@ func (s *Service) transfer(ctx context.Context, oldPath, newPath string) (copied
 		return false, nil
 	case nerr == nil:
 		if !os.SameFile(oi, ni) {
-			return false, fmt.Errorf("%w: %s already exists and is a different file", ErrConflict, newPath)
+			// A verified copy renamed into place before a crash removed the source.
+			same, err := sameContent(ctx, oldPath, newPath)
+			if err != nil {
+				return false, fmt.Errorf("comparing %s with %s: %w", oldPath, newPath, err)
+			}
+			if !same {
+				return false, fmt.Errorf("%w: %s already exists and is a different file", ErrConflict, newPath)
+			}
+			return true, removeIfPresent(oldPath)
 		}
 		if filepath.Dir(oldPath) == filepath.Dir(newPath) && strings.EqualFold(filepath.Base(oldPath), filepath.Base(newPath)) {
 			// A case-only change: on a case-insensitive filesystem both names are
@@ -165,10 +174,12 @@ func (s *Service) copyAcross(ctx context.Context, oldPath, newPath string, size 
 		_ = os.Remove(partial)
 		return fmt.Errorf("copying to %s: %w", newPath, err)
 	}
-	info, err := os.Lstat(partial)
-	if err != nil || info.Size() != size {
+	if same, err := sameContent(ctx, oldPath, partial); err != nil || !same {
 		_ = os.Remove(partial)
-		return fmt.Errorf("copy of %s is incomplete (want %d bytes)", oldPath, size)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("copy of %s does not match the original (want %d bytes)", oldPath, size)
 	}
 	// Rename would replace a file that appeared meanwhile.
 	if _, err := os.Lstat(newPath); err == nil {
@@ -180,6 +191,53 @@ func (s *Service) copyAcross(ctx context.Context, oldPath, newPath string, size 
 		return fmt.Errorf("moving copy into place at %s: %w", newPath, err)
 	}
 	return nil
+}
+
+// sameContent reports whether the regular files a and b hold the same bytes.
+// The source of a move is only ever removed once this holds for its new path.
+func sameContent(ctx context.Context, a, b string) (bool, error) {
+	fa, err := os.Open(a)
+	if err != nil {
+		return false, err
+	}
+	defer fa.Close()
+	fb, err := os.Open(b)
+	if err != nil {
+		return false, err
+	}
+	defer fb.Close()
+	ia, err := fa.Stat()
+	if err != nil {
+		return false, err
+	}
+	ib, err := fb.Stat()
+	if err != nil {
+		return false, err
+	}
+	if !ia.Mode().IsRegular() || !ib.Mode().IsRegular() || ia.Size() != ib.Size() {
+		return false, nil
+	}
+	bufA, bufB := make([]byte, 1<<20), make([]byte, 1<<20)
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		na, errA := io.ReadFull(fa, bufA)
+		nb, errB := io.ReadFull(fb, bufB)
+		if !bytes.Equal(bufA[:na], bufB[:nb]) {
+			return false, nil
+		}
+		endA := errors.Is(errA, io.EOF) || errors.Is(errA, io.ErrUnexpectedEOF)
+		endB := errors.Is(errB, io.EOF) || errors.Is(errB, io.ErrUnexpectedEOF)
+		switch {
+		case errA != nil && !endA:
+			return false, errA
+		case errB != nil && !endB:
+			return false, errB
+		case endA || endB:
+			return endA && endB, nil
+		}
+	}
 }
 
 // hasEntry reports whether dir lists name exactly, which Lstat cannot tell on a
