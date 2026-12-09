@@ -75,6 +75,7 @@ type QBittorrent struct {
 	deleteStarted       chan struct{}
 	deleteStartedOnce   sync.Once
 	info401             int
+	infoStatus          int
 	addErr              string
 	controlErr          string
 	pauses              []string
@@ -246,6 +247,14 @@ func (q *QBittorrent) SetDeleteLeavesTorrent(leaves bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.deleteLeavesTorrent = leaves
+}
+
+// SetInfoStatus makes /torrents/info answer the given HTTP status with no body
+// until cleared with 0, as a misrouted base URL or restarting proxy would.
+func (q *QBittorrent) SetInfoStatus(code int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.infoStatus = code
 }
 
 // RejectInfoOnce makes the next /torrents/info request return 401.
@@ -552,6 +561,7 @@ func (q *QBittorrent) handleInfo(w http.ResponseWriter, r *http.Request) {
 	hold := q.listHold
 	listErr := q.listErr
 	listRaw := q.listRaw
+	infoStatus := q.infoStatus
 	expire := q.info401 > 0
 	if expire {
 		q.info401--
@@ -570,6 +580,10 @@ func (q *QBittorrent) handleInfo(w http.ResponseWriter, r *http.Request) {
 	if listErr != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte("qBittorrent unavailable"))
+		return
+	}
+	if infoStatus != 0 {
+		w.WriteHeader(infoStatus)
 		return
 	}
 	if listRaw != "" {

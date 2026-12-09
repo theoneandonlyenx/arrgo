@@ -290,11 +290,45 @@ func TestQBittorrentClient_GetFilesNotFound(t *testing.T) {
 	s.handle("/api/v2/torrents/files", func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	})
+	s.handle("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	})
 	ts := s.start(t)
 	_, err := mustClient(t, ts.URL, "test-api-key").GetFiles(context.Background(), "nope")
 	if KindOf(err) != ErrKindNotFound {
 		t.Errorf("404 files = %v, want not_found", err)
 	}
+}
+
+// A 404 is a misrouted request (wrong base URL, restarting proxy), not proof
+// a torrent is gone: /torrents/info answers [] for an unknown hash.
+func TestQBittorrentClient_404IsUnavailableUnlessInfoConfirmsAbsence(t *testing.T) {
+	t.Run("info 404", func(t *testing.T) {
+		s := newAuthServer(t)
+		s.handle("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+		ts := s.start(t)
+		c := mustClient(t, ts.URL, "test-api-key")
+		if _, err := c.Inspect(context.Background(), "abc123"); KindOf(err) != ErrKindUnavailable {
+			t.Errorf("inspect via 404 = %v, want unavailable", err)
+		}
+		if _, err := c.List(context.Background(), ListFilter{}); KindOf(err) != ErrKindUnavailable {
+			t.Errorf("list via 404 = %v, want unavailable", err)
+		}
+		if _, err := c.GetFiles(context.Background(), "abc123"); KindOf(err) != ErrKindUnavailable {
+			t.Errorf("files via 404 = %v, want unavailable", err)
+		}
+	})
+	t.Run("files 404 for a listed torrent", func(t *testing.T) {
+		s := newAuthServer(t)
+		s.handle("/api/v2/torrents/files", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+		s.handle("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`[{"hash":"abc123","state":"uploading","progress":1}]`))
+		})
+		ts := s.start(t)
+		if _, err := mustClient(t, ts.URL, "test-api-key").GetFiles(context.Background(), "abc123"); KindOf(err) != ErrKindUnavailable {
+			t.Errorf("files 404 of a present torrent = %v, want unavailable", err)
+		}
+	})
 }
 
 func TestQBittorrentClient_Inspect(t *testing.T) {
@@ -724,6 +758,9 @@ func TestQBittorrentClient_Trackers_EmptyAndErrors(t *testing.T) {
 		s.handle("/api/v2/torrents/trackers", func(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		})
+		s.handle("/api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`[]`))
+		})
 		ts := s.start(t)
 		_, err := mustClient(t, ts.URL, "test-api-key").Trackers(context.Background(), "nope")
 		if KindOf(err) != ErrKindNotFound {
@@ -899,15 +936,17 @@ func TestQBittorrentClient_ControlTimeout(t *testing.T) {
 	}
 }
 
-func TestQBittorrentClient_ControlNotFound(t *testing.T) {
+// qBittorrent answers 200 to control commands for unknown hashes, so a 404 on
+// both the v4 and v5 paths means the endpoint is unreachable, not the torrent.
+func TestQBittorrentClient_ControlEndpointMissingIsUnavailable(t *testing.T) {
 	s := newAuthServer(t)
 	s.handle("/api/v2/torrents/pause", func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	})
 	ts := s.start(t)
 	err := mustClient(t, ts.URL, "test-api-key").Pause(context.Background(), "nope")
-	if KindOf(err) != ErrKindNotFound {
-		t.Errorf("pause of missing torrent = %v, want not_found", err)
+	if KindOf(err) != ErrKindUnavailable {
+		t.Errorf("pause with no control endpoint = %v, want unavailable", err)
 	}
 }
 

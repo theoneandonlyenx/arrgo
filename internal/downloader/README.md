@@ -30,6 +30,10 @@ and fulfilment decisions live in `internal/fulfillment`.
 - `Add` reports a duplicate (HTTP 409) as `rejected`.
 - `Pause`/`Resume` try `/torrents/pause|resume` and fall back to qBittorrent 5's
   `/torrents/stop|start` on a 404.
+- An HTTP 404 is `unavailable` (wrong base URL, restarting proxy), never proof
+  a torrent is gone: `/torrents/info` answers `[]` for an unknown hash. Per-hash
+  endpoints (`files`, `trackers`, `filePrio`) report `not_found` only after
+  `/torrents/info` confirms the hash is absent.
 - `Remove` deletes files only when the caller sets `DeleteFiles`.
   `fulfillment.SafeRemove` is the caller-side guard.
 - `SetTrackerList` replaces the client-wide `add_trackers` preference; it
