@@ -851,3 +851,13 @@ func expectCandidate(t *testing.T, p *ParsedRelease, title string, year int) {
 		t.Errorf("TitleCandidates = %+v, missing (%q, %d)", p.TitleCandidates, title, year)
 	}
 }
+
+func TestParseMixedCaseSceneLanguageCodes(t *testing.T) {
+	got := Parse("Movie 2002 1080p H264 iTA EnG AC3").Languages
+	if len(got) != 2 || got[0] != "Italian" || got[1] != "English" {
+		t.Fatalf("languages = %v, want [Italian English]", got)
+	}
+	if langs := Parse("Ben Is Back 2018 1080p WEB-DL x264").Languages; len(langs) != 0 {
+		t.Fatalf("title word read as a language: %v", langs)
+	}
+}

@@ -408,7 +408,24 @@ func languageOf(token string) string {
 	if code, ok := languageCodes[scene]; ok {
 		return code
 	}
+	// Scene names also mix case ("EnG"). Two or more capitals keep title words
+	// such as "Ben" or "Pol" from reading as language codes.
+	if upperCount(token) >= 2 {
+		if code, ok := languageCodes[strings.ToUpper(token)]; ok {
+			return code
+		}
+	}
 	return ""
+}
+
+func upperCount(s string) int {
+	n := 0
+	for _, r := range s {
+		if unicode.IsUpper(r) {
+			n++
+		}
+	}
+	return n
 }
 
 func isLanguageList(tag string) bool {
