@@ -2486,6 +2486,22 @@ func (r *Repository) ListIncompleteImportPlans() ([]*ImportPlan, error) {
 	return plans, rows.Err()
 }
 
+// DeleteFailedImportPlan removes a failed plan that imported no file; the
+// imported-file foreign key refuses the delete otherwise.
+func (r *Repository) DeleteFailedImportPlan(id int64) error {
+	res, err := r.exec().Exec(`DELETE FROM fulfillment_import_plans WHERE id=? AND state='failed'
+		AND NOT EXISTS (SELECT 1 FROM fulfillment_imported_media_files WHERE import_plan_id=?)`, id, id)
+	if err != nil {
+		return fmt.Errorf("delete failed import plan: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("delete failed import plan: %w", err)
+	} else if n == 0 {
+		return fmt.Errorf("delete failed import plan %d: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
 func (r *Repository) UpdateImportPlan(p *ImportPlan) error {
 	res, err := r.exec().Exec(`UPDATE fulfillment_import_plans SET staging_path=?, effective_mode=?, state=?, failure_reason=?, updated_at=? WHERE id=?`, p.StagingPath, p.EffectiveMode, p.State, p.FailureReason, fmtTime(p.UpdatedAt), p.ID)
 	if err != nil {

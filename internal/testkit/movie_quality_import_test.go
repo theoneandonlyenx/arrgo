@@ -212,3 +212,101 @@ func resetQualityIntent(t *testing.T, app *App, intentID int64) {
 		t.Fatal(err)
 	}
 }
+
+func TestMovieQualityImportSurvivesAnUnrelatedProfileEdit(t *testing.T) {
+	app := NewApp(t, "quality-profile-unrelated-edit-key")
+	repo := fulfillment.NewRepository(app.DB.DB)
+	movieRepo := movies.NewRepository(app.DB)
+	intent := &fulfillment.Intent{MediaType: fulfillment.MediaTypeMovie, ExternalKey: "quality-profile-unrelated-edit", Title: "Unrelated Edit", Year: 2026, RootFolderPath: app.Media.MoviesPath(), State: fulfillment.IntentVerifying, Reason: fulfillment.ReasonAttemptObservedComplete, PolicyVersion: 1, CreatedAt: app.Clock.Now(), UpdatedAt: app.Clock.Now()}
+	if err := repo.CreateIntent(intent); err != nil {
+		t.Fatal(err)
+	}
+	movie := &movies.Movie{TmdbID: 999004, Title: intent.Title, Year: intent.Year, Monitored: true, QualityProfileID: 1, RootFolderPath: intent.RootFolderPath, FulfillmentIntentID: intent.ID}
+	if err := movieRepo.Create(movie); err != nil {
+		t.Fatal(err)
+	}
+	attempt := createQualityImportAttempt(t, app, repo, intent, "grabbed.mkv", parser.ParsedRelease{Source: "WEB-DL", Resolution: "1080p", Codec: "x264"})
+
+	// The download finished; meanwhile the operator blocked a codec this release does not use,
+	// which bumps the profile's policy version.
+	profileSvc := quality.NewService(quality.NewRepository(app.DB))
+	profile, err := profileSvc.Get(movie.QualityProfileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.Policy.BlockedCodecs = []string{"x265", "AV1"}
+	if err := profileSvc.Update(profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.Importer.Import(context.Background(), attempt.ID); err != nil {
+		t.Fatalf("import refused after an unrelated profile edit: %v", err)
+	}
+	if got, err := repo.GetIntent(intent.ID); err != nil || got.State != fulfillment.IntentFulfilled {
+		t.Fatalf("intent = %+v, %v; want fulfilled", got, err)
+	}
+}
+
+func TestFailedMovieImportCanBeImportedAgain(t *testing.T) {
+	app := NewApp(t, "quality-import-again-key")
+	repo := fulfillment.NewRepository(app.DB.DB)
+	movieRepo := movies.NewRepository(app.DB)
+	intent := &fulfillment.Intent{MediaType: fulfillment.MediaTypeMovie, ExternalKey: "quality-import-again", Title: "Import Again", Year: 2026, RootFolderPath: app.Media.MoviesPath(), State: fulfillment.IntentVerifying, Reason: fulfillment.ReasonAttemptObservedComplete, PolicyVersion: 1, CreatedAt: app.Clock.Now(), UpdatedAt: app.Clock.Now()}
+	if err := repo.CreateIntent(intent); err != nil {
+		t.Fatal(err)
+	}
+	movie := &movies.Movie{TmdbID: 999005, Title: intent.Title, Year: intent.Year, Monitored: true, QualityProfileID: 1, RootFolderPath: intent.RootFolderPath, FulfillmentIntentID: intent.ID}
+	if err := movieRepo.Create(movie); err != nil {
+		t.Fatal(err)
+	}
+	attempt := createQualityImportAttempt(t, app, repo, intent, "grabbed.mkv", parser.ParsedRelease{Source: "WEB-DL", Resolution: "1080p"})
+	profileSvc := quality.NewService(quality.NewRepository(app.DB))
+	setAllowed := func(allowed bool) {
+		t.Helper()
+		profile, err := profileSvc.Get(movie.QualityProfileID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range profile.Items {
+			if profile.Items[i].QualityID == 9 {
+				profile.Items[i].Allowed = allowed
+			}
+		}
+		if err := profileSvc.Update(profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	setAllowed(false)
+	if _, err := app.Importer.Import(context.Background(), attempt.ID); err == nil {
+		t.Fatal("import of a disallowed quality succeeded")
+	}
+	setAllowed(true)
+	if _, err := app.Importer.Import(context.Background(), attempt.ID); err == nil {
+		t.Fatal("a failed plan is final until the operator clears it")
+	}
+	plan, err := repo.GetImportPlanByAttempt(attempt.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(plan.DestinationPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plan.DestinationPath, []byte("left behind"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Importer.ClearFailedPlan(attempt.ID); err == nil {
+		t.Fatal("cleared a failed plan that left a destination file behind")
+	}
+	if err := os.Remove(plan.DestinationPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Importer.ClearFailedPlan(attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.Importer.Import(context.Background(), attempt.ID); err != nil {
+		t.Fatalf("import again after clearing the failed plan: %v", err)
+	}
+	if got, err := repo.GetIntent(intent.ID); err != nil || got.State != fulfillment.IntentFulfilled {
+		t.Fatalf("intent = %+v, %v; want fulfilled", got, err)
+	}
+}
