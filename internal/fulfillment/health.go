@@ -18,8 +18,9 @@ const AttemptHealthSampleLimit = 64
 type HealthPolicy struct {
 	Version int
 	// MetadataGrace and PeerDiscoveryGrace bound the early download phase where
-	// no byte evidence exists yet. Both count from the torrent's real added
-	// time or first durable observation, whichever is earlier and reliable.
+	// no byte evidence exists yet. Both count from this attempt's first durable
+	// observation, never the torrent's added time: a resumed or returned-to
+	// torrent may have been added hours earlier.
 	MetadataGrace      time.Duration
 	PeerDiscoveryGrace time.Duration
 	// ThroughputWindow is the rolling window over which bytes downloaded are
@@ -188,9 +189,6 @@ func (e *AttemptHealthEvaluator) classify(o *AttemptObservation, history []*Atte
 		first = previous.GraceOriginAt
 	} else if len(history) > 0 {
 		first = history[0].ObservedAt
-	}
-	if !t.AddedAt.IsZero() && t.AddedAt.Before(first) {
-		first = t.AddedAt
 	}
 	elapsed := now.Sub(first)
 
