@@ -594,3 +594,42 @@ func TestCopyWithWrongBytesIsRejected(t *testing.T) {
 		t.Fatalf("job = %+v", job)
 	}
 }
+
+func TestRenameTakesOnlyItsOwnSidecars(t *testing.T) {
+	f := newFixture(t)
+	dir := filepath.Dir(f.oldFile)
+	forced := write(t, filepath.Join(dir, "old name.pt-BR.forced.srt"), "forced")
+	// Another title whose name extends ours, with and without its video beside it.
+	write(t, filepath.Join(dir, "old name.II.mkv"), "sequel")
+	sequelSub := write(t, filepath.Join(dir, "old name.II.srt"), "sequel subs")
+	otherSub := write(t, filepath.Join(dir, "old name.Reloaded.2003.en.srt"), "other subs")
+	otherNfo := write(t, filepath.Join(dir, "old name.Reloaded.2003.nfo"), "other nfo")
+	f.exec(`INSERT INTO subtitle_files (id, verified_media_file_id, language, kind, path, digest, format, source) VALUES (2,1,'en','full',?,'d2','srt','adopted')`, otherSub)
+	f.exec(`INSERT INTO subtitle_files (id, verified_media_file_id, language, kind, path, digest, format, source) VALUES (3,1,'en','full',?,'d3','srt','adopted')`, sequelSub)
+	items, err := f.svc.Preview(context.Background(), MediaMovie, 1)
+	if err != nil || len(items) != 1 || len(items[0].Subtitles) != 3 {
+		t.Fatalf("preview = %+v %v", items, err)
+	}
+	if _, err := f.svc.Apply(context.Background(), MediaMovie, 1); err != nil {
+		t.Fatal(err)
+	}
+	f.resume()
+	newBase := strings.TrimSuffix(f.newMain(), ".mkv")
+	if exists(forced) || !exists(newBase+".pt-BR.forced.srt") || !exists(newBase+".en.srt") {
+		t.Fatal("own sidecars not moved")
+	}
+	for _, p := range []string{sequelSub, otherSub, otherNfo} {
+		if !exists(p) {
+			t.Fatalf("%s was taken", p)
+		}
+	}
+	if got := f.str(`SELECT path FROM subtitle_files WHERE id=2`); got != otherSub {
+		t.Fatalf("other title's subtitle row rewritten to %q", got)
+	}
+	if got := f.str(`SELECT path FROM subtitle_files WHERE id=3`); got != sequelSub {
+		t.Fatalf("sequel's subtitle row rewritten to %q", got)
+	}
+	if got := f.str(`SELECT path FROM subtitle_files WHERE id=1`); got != newBase+".en.srt" {
+		t.Fatalf("own subtitle row %q", got)
+	}
+}
