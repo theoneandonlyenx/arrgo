@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -222,20 +223,19 @@ func (s *Service) trackedElsewhere(ctx context.Context, path string) bool {
 
 func trimExt(path string) string { return strings.TrimSuffix(path, filepath.Ext(path)) }
 
-// sidecars lists the files that share the main file's name up to its
-// extension (subtitles, .nfo), as moves from old to new. Another library file
-// is never a sidecar.
+// sidecars lists the subtitle and .nfo files of the main file, as moves from
+// old to new. Another library file is never a sidecar.
 func (s *Service) sidecars(ctx context.Context, oldMain, newMain string) []SubtitleMove {
 	oldBase, newBase := trimExt(oldMain), trimExt(newMain)
 	entries, err := os.ReadDir(filepath.Dir(oldMain))
 	if err != nil {
 		return nil
 	}
-	prefix := filepath.Base(oldBase) + "."
+	others := videoBases(entries, filepath.Base(oldMain))
 	var out []SubtitleMove
 	for _, e := range entries {
 		name := e.Name()
-		if !e.Type().IsRegular() || !strings.HasPrefix(name, prefix) || name == filepath.Base(oldMain) || strings.HasSuffix(name, partialSuffix) || videoExt[strings.ToLower(filepath.Ext(name))] {
+		if !e.Type().IsRegular() || !isSidecar(filepath.Base(oldBase), name, others) {
 			continue
 		}
 		oldPath := filepath.Join(filepath.Dir(oldMain), name)
@@ -249,6 +249,55 @@ func (s *Service) sidecars(ctx context.Context, oldMain, newMain string) []Subti
 
 // A video next to the main file is another file, never a sidecar.
 var videoExt = map[string]bool{".mkv": true, ".mp4": true, ".m4v": true, ".avi": true, ".mov": true, ".wmv": true, ".ts": true, ".m2ts": true, ".webm": true}
+
+var (
+	sidecarExt   = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".vtt": true, ".sub": true, ".idx": true, ".sup": true, ".smi": true, ".nfo": true}
+	subtitleFlag = map[string]bool{"forced": true, "sdh": true, "cc": true, "hi": true, "full": true, "default": true}
+	languageTag  = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8})?$`)
+)
+
+// videoBases lists the names, without extension, of the videos in entries other than main.
+func videoBases(entries []os.DirEntry, main string) []string {
+	var out []string
+	for _, e := range entries {
+		if name := e.Name(); name != main && videoExt[strings.ToLower(filepath.Ext(name))] {
+			out = append(out, trimExt(name))
+		}
+	}
+	return out
+}
+
+// isSidecar reports whether name is a sidecar of the video named base (without
+// extension): base.nfo, base.<sub>, base.<lang>.<sub> or base.<lang>.<flag>.<sub>.
+// Only these shapes count, and never a file that belongs to another video
+// whose name extends base, so "Title.mkv" does not take "Title.Reloaded.2003.en.srt".
+func isSidecar(base, name string, otherVideos []string) bool {
+	rest, ok := strings.CutPrefix(name, base+".")
+	if !ok {
+		return false
+	}
+	for _, other := range otherVideos {
+		if len(other) > len(base) && strings.HasPrefix(name, other+".") {
+			return false
+		}
+	}
+	parts := strings.Split(strings.ToLower(rest), ".")
+	ext, tags := "."+parts[len(parts)-1], parts[:len(parts)-1]
+	switch {
+	case !sidecarExt[ext]:
+		return false
+	case len(tags) == 0:
+		return true
+	case ext == ".nfo" || len(tags) > 3 || !languageTag.MatchString(tags[0]):
+		return false
+	}
+	for _, flag := range tags[1:] {
+		if !subtitleFlag[flag] {
+			return false
+		}
+	}
+	return true
+}
 
 func (s *Service) defaultRoot(ctx context.Context, mediaType string) string {
 	root, err := s.roots.Resolve(ctx, mediaType, "")

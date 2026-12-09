@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -153,13 +155,73 @@ func (s *Service) moveFiles(ctx context.Context, it Item) (note string, err erro
 	return note, nil
 }
 
-// rewritePrefix swaps the leading oldPrefix of column for newPrefix. SQLite
-// counts characters, not bytes.
-func rewritePrefix(ctx context.Context, tx *sql.Tx, table, column, oldPrefix, newPrefix string) error {
-	n := utf8.RuneCountInString(oldPrefix)
-	_, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %[1]s SET %[2]s = ? || substr(%[2]s, ?) WHERE substr(%[2]s, 1, ?) = ?`, table, column),
-		newPrefix, n+1, n, oldPrefix)
-	return wrap(err, "updating "+table)
+// rewriteSidecarRows points the subtitle rows of the old main file's sidecars
+// at their new names. Rows are chosen by sidecar shape like the files are, so
+// another title's subtitles that merely share the name prefix stay put.
+func rewriteSidecarRows(ctx context.Context, tx *sql.Tx, oldMain, newMain string) error {
+	oldBase, newBase := trimExt(oldMain), trimExt(newMain)
+	dir, base := filepath.Dir(oldMain), filepath.Base(oldBase)
+	entries, _ := os.ReadDir(dir) // other videos that may share the prefix; none when the folder is gone
+	others := videoBases(entries, filepath.Base(oldMain))
+	moved := func(p string) (string, bool) {
+		if filepath.Dir(p) != dir || !isSidecar(base, filepath.Base(p), others) {
+			return "", false
+		}
+		return newBase + strings.TrimPrefix(p, oldBase), true
+	}
+	// SQLite's substr counts characters, not bytes.
+	prefix := oldBase + "."
+	n := utf8.RuneCountInString(prefix)
+	type row struct {
+		id            int64
+		path, staged  string
+		isPublication bool
+	}
+	var found []row
+	for _, q := range []struct {
+		publication bool
+		query       string
+	}{
+		{false, `SELECT id, path, '' FROM subtitle_files WHERE substr(path, 1, ?) = ?`},
+		{true, `SELECT id, final_path, staged_path FROM subtitle_publications WHERE substr(final_path, 1, ?) = ?`},
+	} {
+		rows, err := tx.QueryContext(ctx, q.query, n, prefix)
+		if err != nil {
+			return fmt.Errorf("reading subtitle rows: %w", err)
+		}
+		for rows.Next() {
+			r := row{isPublication: q.publication}
+			if err := rows.Scan(&r.id, &r.path, &r.staged); err != nil {
+				rows.Close()
+				return fmt.Errorf("reading subtitle row: %w", err)
+			}
+			found = append(found, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("reading subtitle rows: %w", err)
+		}
+	}
+	for _, r := range found {
+		newPath, ok := moved(r.path)
+		if !ok {
+			continue
+		}
+		var err error
+		if r.isPublication {
+			staged := r.staged
+			if strings.HasPrefix(staged, r.path) {
+				staged = newPath + strings.TrimPrefix(staged, r.path)
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE subtitle_publications SET final_path = ?, staged_path = ? WHERE id = ?`, newPath, staged, r.id)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE subtitle_files SET path = ? WHERE id = ?`, newPath, r.id)
+		}
+		if err != nil {
+			return fmt.Errorf("updating subtitle row: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *Service) commitItem(ctx context.Context, it Item, note string) error {
@@ -175,11 +237,8 @@ func (s *Service) commitItem(ctx context.Context, it Item, note string) error {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return fmt.Errorf("library file %d changed while it was being renamed", it.ImportedFileID)
 	}
-	oldBase, newBase := trimExt(it.OldPath)+".", trimExt(it.NewPath)+"."
-	for _, c := range [][2]string{{"subtitle_files", "path"}, {"subtitle_publications", "final_path"}, {"subtitle_publications", "staged_path"}} {
-		if err := rewritePrefix(ctx, tx, c[0], c[1], oldBase, newBase); err != nil {
-			return err
-		}
+	if err := rewriteSidecarRows(ctx, tx, it.OldPath, it.NewPath); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE rename_job_items SET state='done', error=?, updated_at=? WHERE id=?`, note, s.stamp(), it.ID); err != nil {
 		return err
