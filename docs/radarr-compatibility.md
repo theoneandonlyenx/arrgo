@@ -18,8 +18,12 @@ chooses by where the request arrives:
 In Docker, give the container the network aliases `radarr` and `sonarr` and
 point Seerr's Radarr server at `radarr` and its Sonarr server at `sonarr`.
 
-Both APIs need the API key in the `X-Api-Key` header or the `apikey` query
-parameter; a missing or wrong key returns `401`.
+Both APIs need an API key with the `radarr` or `sonarr` scope, sent in the
+`X-Api-Key` header, the `apikey` query parameter, or an `Authorization: Bearer`
+header. The first credential present is the one checked. A missing or wrong key
+returns `401`; a valid key without the scope for that route returns `403`.
+Keys are created and revoked under **Settings > API keys**. Autobrr's
+`/release/push` endpoint needs the separate `push` scope.
 
 Paths are case-insensitive and tolerate a trailing slash, as on real Radarr and
 Sonarr (Ombi posts to `/api/v3/Command/`). Every response carries

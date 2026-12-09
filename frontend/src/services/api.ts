@@ -1,4 +1,4 @@
-import { AuthResponse, CandidateReservoirEntry, ImportList, ImportListExclusion, ImportListInput, TraktStatus, MediaFolders, DownloadRow, EpisodeOperations, IndexerDefault, SeerrHealth, SeerrIntegration, SeerrIntegrationDiagnostic, ManagedIndexer, ManagedIndexerInput, MovieOperations, MovieRemovalOperation, MovieRemovalOptions, QbittorrentConnection, QbittorrentHealth, SearchQueryAttempt, Show, ShowDetail, ShowOperations, ShowTimeline, SubtitleAssignment, SubtitleCandidate, SubtitleEvaluation, SubtitleOwnerMedia, SubtitleProfile, SubtitleProfileInput, SubtitleProvider, SubtitleProviderHealth, SubtitleDiagnostics, PathCheck, PathMapping, LibraryImportItem, LibraryImportOverview, LibraryImportRequest, CutoffUnmetRecord, MinimumAvailability, Movie, BackupEntry, BackupList, BackupSettings, LayoutMediaType, NamingConfig, NamingPreview, NamingState, RenameJob, RenameItem, RootFolder } from "../types";
+import { APIKey, APIKeyScope, AuthResponse, CandidateReservoirEntry, ImportList, ImportListExclusion, ImportListInput, TraktStatus, MediaFolders, DownloadRow, EpisodeOperations, IndexerDefault, SeerrHealth, SeerrIntegration, SeerrIntegrationDiagnostic, ManagedIndexer, ManagedIndexerInput, MovieOperations, MovieRemovalOperation, MovieRemovalOptions, QbittorrentConnection, QbittorrentHealth, SearchQueryAttempt, Show, ShowDetail, ShowOperations, ShowTimeline, SubtitleAssignment, SubtitleCandidate, SubtitleEvaluation, SubtitleOwnerMedia, SubtitleProfile, SubtitleProfileInput, SubtitleProvider, SubtitleProviderHealth, SubtitleDiagnostics, PathCheck, PathMapping, LibraryImportItem, LibraryImportOverview, LibraryImportRequest, CutoffUnmetRecord, MinimumAvailability, Movie, BackupEntry, BackupList, BackupSettings, LayoutMediaType, NamingConfig, NamingPreview, NamingState, RenameJob, RenameItem, RootFolder } from "../types";
 import type { Batch, LiveSourceRequest, MigrationAPI, Preview, RootPathMapping, Selection, Snapshot, SourceApp, UndoReport } from "../types";
 
 const BASE_URL = '/api';
@@ -130,7 +130,13 @@ export const API = {
         saveMedia(folders: MediaFolders): Promise<MediaFolders> {
             return API.request('/admin/settings/media', { method: 'PUT', body: JSON.stringify(folders) });
         },
-        apiKey(): Promise<{ apiKey: string }> { return API.get('/admin/settings/api-key'); },
+        apiKeys(): Promise<{ apiKeys: APIKey[] }> { return API.get('/admin/settings/api-keys'); },
+        createAPIKey(name: string, scopes: APIKeyScope[]): Promise<{ apiKey: string; key: APIKey }> {
+            return API.post('/admin/settings/api-keys', { name, scopes });
+        },
+        revokeAPIKey(id: number): Promise<unknown> { return API.post(`/admin/settings/api-keys/${id}/revoke`, {}); },
+        bootstrapAPIKey(): Promise<{ created?: boolean; apiKey?: string; key?: APIKey }> { return API.post('/admin/settings/api-keys/bootstrap', {}); },
+        regenerateApiKey(): Promise<{ apiKey: string; key: APIKey }> { return API.post('/admin/settings/api-key/regenerate', {}); },
         availability(): Promise<{ delayDays: number }> { return API.get('/admin/settings/availability'); },
         saveAvailability(delayDays: number): Promise<{ delayDays: number }> {
             return API.request('/admin/settings/availability', { method: 'PUT', body: JSON.stringify({ delayDays }) });

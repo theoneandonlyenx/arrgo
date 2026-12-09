@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -48,10 +49,18 @@ func (p *ArrWebhookProvider) Send(ctx context.Context, n *Notification, ev Event
 		return err
 	}
 	header := http.Header{}
+	secrets := []string{config.Password}
 	if config.Username != "" || config.Password != "" {
-		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(config.Username+":"+config.Password)))
+		cred := base64.StdEncoding.EncodeToString([]byte(config.Username + ":" + config.Password))
+		header.Set("Authorization", "Basic "+cred)
+		secrets = append(secrets, cred)
 	}
-	return sendJSON(ctx, method, config.URL, body, header)
+	if parsed, err := url.Parse(config.URL); err == nil {
+		for _, values := range parsed.Query() {
+			secrets = append(secrets, values...)
+		}
+	}
+	return scrubSecrets(sendJSON(ctx, method, config.URL, body, header), secrets...)
 }
 
 // arrPayload returns nil for events Radarr and Sonarr have no webhook for.

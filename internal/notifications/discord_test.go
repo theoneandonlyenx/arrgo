@@ -93,6 +93,18 @@ func TestDiscordProvider_ErrorHidesWebhookURL(t *testing.T) {
 	}
 }
 
+func TestDiscordProvider_ErrorScrubsWebhookURLAndToken(t *testing.T) {
+	srv, _ := newRequestRecorder(t, http.StatusInternalServerError, `failed for /api/webhooks/1/secret-token with secret-token`)
+	n := channelNotification(t, "Discord", DiscordConfig{WebhookURL: srv.URL + "/api/webhooks/1/secret-token"})
+	err := (&DiscordProvider{}).Send(context.Background(), n, Event{Type: EventTypeTest, Subject: "T"})
+	if err == nil {
+		t.Fatal("Send returned no error")
+	}
+	if strings.Contains(err.Error(), "secret-token") || strings.Contains(err.Error(), srv.URL) {
+		t.Fatalf("error leaks the webhook URL or token: %v", err)
+	}
+}
+
 func TestDiscordProvider_RequiresWebhookURL(t *testing.T) {
 	err := (&DiscordProvider{}).Send(context.Background(), channelNotification(t, "Discord", DiscordConfig{}), Event{Type: EventTypeTest})
 	if err == nil || !strings.Contains(err.Error(), "webhookUrl") {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 )
@@ -98,9 +99,26 @@ func (p *DiscordProvider) Send(ctx context.Context, n *Notification, ev Event) e
 		msg.AvatarURL = strings.TrimSpace(cfg.AvatarURL)
 	}
 	if err := sendJSON(ctx, http.MethodPost, webhook, msg, nil); err != nil {
-		return fmt.Errorf("send Discord message: %w", err)
+		return fmt.Errorf("send Discord message: %w", scrubSecrets(err, discordSecrets(webhook)...))
 	}
 	return nil
+}
+
+// discordSecrets masks the webhook URL, its path token and any query values so
+// a server that echoes the request cannot leak them into a log.
+func discordSecrets(webhook string) []string {
+	secrets := []string{webhook}
+	parsed, err := url.Parse(webhook)
+	if err != nil {
+		return secrets
+	}
+	for _, values := range parsed.Query() {
+		secrets = append(secrets, values...)
+	}
+	if token := path.Base(parsed.Path); token != "." && token != "/" {
+		secrets = append(secrets, token)
+	}
+	return secrets
 }
 
 func (e discordEmbed) textLen() int {

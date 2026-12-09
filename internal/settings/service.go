@@ -2,9 +2,7 @@
 package settings
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"fmt"
 )
 
@@ -74,46 +72,4 @@ func (s *Service) Set(key, value string) error {
 		fn(key, value)
 	}
 	return nil
-}
-
-// GetAPIKey retrieves the ArrGo API key, generating one if it doesn't exist.
-func (s *Service) GetAPIKey() (string, error) {
-	apiKey, err := s.Get(KeyAPIKey)
-	if err != nil {
-		return "", err
-	}
-
-	if apiKey == "" {
-		apiKey, err = generateAPIKey()
-		if err != nil {
-			return "", fmt.Errorf("failed to generate API key: %w", err)
-		}
-
-		if err := s.Set(KeyAPIKey, apiKey); err != nil {
-			return "", fmt.Errorf("failed to save API key: %w", err)
-		}
-	}
-
-	return apiKey, nil
-}
-
-func (s *Service) RegenerateAPIKey() (string, error) {
-	apiKey, err := generateAPIKey()
-	if err != nil {
-		return "", fmt.Errorf("failed to generate API key: %w", err)
-	}
-
-	if err := s.Set(KeyAPIKey, apiKey); err != nil {
-		return "", fmt.Errorf("failed to save API key: %w", err)
-	}
-
-	return apiKey, nil
-}
-
-func generateAPIKey() (string, error) {
-	bytes := make([]byte, 32) // 32 bytes = 64 hex characters
-	if _, err := rand.Read(bytes); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(bytes), nil
 }

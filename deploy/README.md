@@ -30,8 +30,8 @@ Then point your media server's movie and TV libraries at
 `LIBRARY_DIR/media/movies` and `LIBRARY_DIR/media/tv`.
 
 To connect Seerr, add ArrGo as a Radarr server with hostname `radarr` and as a
-Sonarr server with hostname `sonarr`, both on port 8090, with the API key from
-**Settings > Account**. The hostname is how ArrGo tells the two APIs apart,
+Sonarr server with hostname `sonarr`, both on port 8090, with a key that has
+the **Radarr** and **Sonarr** scopes from **Settings > API keys**. The hostname is how ArrGo tells the two APIs apart,
 and both names point at ArrGo inside this stack.
 
 Everything you enter in setup can be changed later under **Settings**, and

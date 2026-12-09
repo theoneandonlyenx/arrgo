@@ -29,11 +29,5 @@ func (h *Handler) handleConfigHost(w http.ResponseWriter, r *http.Request) {
 	if h.services.Host != nil {
 		info = h.services.Host()
 	}
-	if info.APIKey == "" {
-		info.APIKey = h.config.APIKey
-		if h.config.LiveAPIKey != nil {
-			info.APIKey = h.config.LiveAPIKey()
-		}
-	}
 	arrcommon.WriteJSON(w, http.StatusOK, arrcommon.HostConfig(info))
 }

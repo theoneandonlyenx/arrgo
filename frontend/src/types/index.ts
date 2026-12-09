@@ -1012,4 +1012,14 @@ export interface BackupEntry { name: string; kind: string; size: number; created
 export interface BackupSettings { intervalHours: number; retentionDays: number }
 export interface BackupList { backups: BackupEntry[]; settings: BackupSettings; directory: string }
 
+export type APIKeyScope = 'radarr' | 'sonarr' | 'read' | 'push' | 'admin';
+export interface APIKey {
+    id: number;
+    name: string;
+    scopes: APIKeyScope[];
+    createdAt: string;
+    lastUsedAt?: string;
+    revokedAt?: string;
+}
+
 export * from './migration';

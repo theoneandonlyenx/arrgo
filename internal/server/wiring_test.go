@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,7 +50,7 @@ func TestAdminLibraryUsesLibrarySetAfterNew(t *testing.T) {
 
 func TestRegeneratedAPIKeyAppliesWithoutRestart(t *testing.T) {
 	srv := setupTestServer()
-	oldKey, _ := srv.settingsService.GetAPIKey()
+	oldKey := "test-api-key-1234567890abcdef"
 	status := func(host, key string) int {
 		req := httptest.NewRequest(http.MethodGet, "/api/v3/system/status", nil)
 		req.Host = host
@@ -63,15 +64,25 @@ func TestRegeneratedAPIKeyAppliesWithoutRestart(t *testing.T) {
 			t.Fatalf("%s: current key rejected", host)
 		}
 	}
-	newKey, err := srv.settingsService.RegenerateAPIKey()
-	if err != nil {
-		t.Fatal(err)
+
+	req := srv.makeAuthenticatedRequest(http.MethodPost, "/api/admin/settings/api-key/regenerate")
+	rr := httptest.NewRecorder()
+	srv.router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("regenerate status = %d: %s", rr.Code, rr.Body.String())
 	}
+	var body struct {
+		APIKey string `json:"apiKey"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil || body.APIKey == "" {
+		t.Fatalf("regenerate body = %s, err = %v", rr.Body.String(), err)
+	}
+
 	for _, host := range []string{"radarr", "sonarr"} {
 		if code := status(host, oldKey); code != http.StatusUnauthorized {
 			t.Fatalf("%s: old key status = %d, want 401", host, code)
 		}
-		if code := status(host, newKey); code == http.StatusUnauthorized {
+		if code := status(host, body.APIKey); code == http.StatusUnauthorized {
 			t.Fatalf("%s: new key rejected", host)
 		}
 	}

@@ -46,8 +46,9 @@ func (p *AppriseProvider) Send(ctx context.Context, n *Notification, ev Event) e
 		return fmt.Errorf("Apprise needs a configKey or urls")
 	}
 	// urls may hold several comma/space separated service URLs; mask each one,
-	// since a server may echo only one of them.
-	secrets := append([]string{urls}, strings.FieldsFunc(urls, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
+	// since a server may echo only one of them. The config key is also a
+	// credential in the request path.
+	secrets := append([]string{key, urls}, strings.FieldsFunc(urls, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
 	return scrubSecrets(sendJSON(ctx, http.MethodPost, target, body, nil), secrets...)
 }
 

@@ -51,7 +51,7 @@ func newCommandFixture(t *testing.T) *commandFixture {
 	if err := svc.ConfigureFulfillment(fulfillment.NewEngine(repo, clock, nil), fulfillment.NewScheduler(repo, clock), search, clock); err != nil {
 		t.Fatal(err)
 	}
-	api := New(&Config{APIKey: "test-api-key", MoviesPath: cfg.Media.MoviesPath}, svc, qualitySvc)
+	api := New(&Config{MoviesPath: cfg.Media.MoviesPath}, svc, qualitySvc)
 	return &commandFixture{router: setupPublicRouter(api), svc: svc, search: search, repo: movies.NewRepository(db), fulfil: repo}
 }
 

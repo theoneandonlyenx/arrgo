@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/theoneandonlyenx/arrgo/internal/apikeys"
 	"github.com/theoneandonlyenx/arrgo/internal/auth"
 	"github.com/theoneandonlyenx/arrgo/internal/config"
 	"github.com/theoneandonlyenx/arrgo/internal/database"
@@ -38,6 +39,7 @@ type App struct {
 	indexers    config.IndexersConfig
 	health      fulfillment.HealthPolicy
 	wireRanking bool
+	apiKey      string
 
 	// PathMappings are applied to the qBittorrent client on the next build.
 	PathMappings []downloader.PathMapping
@@ -140,10 +142,14 @@ func (a *App) Close() {
 
 func (a *App) APIKey(t *testing.T) string {
 	t.Helper()
-	key, err := a.Settings.GetAPIKey()
-	if err != nil {
-		t.Fatalf("failed to read API key: %v", err)
+	if a.apiKey != "" {
+		return a.apiKey
 	}
+	key, _, err := apikeys.NewStore(a.DB.DB).Create(context.Background(), "Scenario", apikeys.LegacyScopes)
+	if err != nil {
+		t.Fatalf("failed to create API key: %v", err)
+	}
+	a.apiKey = key
 	return key
 }
 

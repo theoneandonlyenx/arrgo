@@ -86,7 +86,7 @@ func TestDashboardEndpointsWithNilServices(t *testing.T) {
 	}
 	var host map[string]any
 	dashGet(t, router, "/config/host", &host)
-	if host["port"] != float64(8090) || host["instanceName"] != "ArrGo" || host["apiKey"] != "test-api-key" {
+	if host["port"] != float64(8090) || host["instanceName"] != "ArrGo" || host["apiKey"] != "" {
 		t.Fatalf("host = %v", host)
 	}
 }

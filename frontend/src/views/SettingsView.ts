@@ -8,6 +8,7 @@ import '../ds/icon';
 import '../ds/sheet';
 import type { DsSheet } from '../ds/sheet';
 import './settings/Account';
+import './settings/ApiKeys';
 import './settings/Availability';
 import './settings/Indexers';
 import './settings/Lists';
@@ -30,7 +31,8 @@ export const SECTIONS: SectionDef[] = [
     { id: 'media', label: 'Media management', lead: 'File naming and the folders your library lives in.' },
     { id: 'migration', label: 'Migration', lead: 'Bring your libraries, settings and history over from Radarr, Sonarr, Prowlarr, Bazarr or qBittorrent.' },
     { id: 'backups', label: 'Backups', lead: 'Back up and restore ArrGo.' },
-    { id: 'account', label: 'Account', lead: 'Your sign-in and the ArrGo API key.' },
+    { id: 'api-keys', label: 'API keys', lead: 'Named keys that let Seerr, autobrr and widgets talk to ArrGo.' },
+    { id: 'account', label: 'Account', lead: 'Your sign-in and password.' },
 ];
 
 export const sectionFor = (id: string): SectionDef | undefined => SECTIONS.find(s => s.id === id);
@@ -86,6 +88,7 @@ export class SettingsView extends LitElement {
             case 'media': return html`<settings-media data-section></settings-media>`;
             case 'migration': return html`<settings-migration data-section .api=${API.migration}></settings-migration>`;
             case 'backups': return html`<settings-backups data-section></settings-backups>`;
+            case 'api-keys': return html`<settings-api-keys data-section></settings-api-keys>`;
             case 'account': return html`<settings-account data-section .username=${this.username}></settings-account>`;
             case 'notifications': return html`<settings-notifications data-section view="notifications"></settings-notifications>`;
             default: return html`<settings-notifications data-section view="connections"></settings-notifications>`;

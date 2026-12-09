@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/theoneandonlyenx/arrgo/internal/apikeys"
 	"github.com/theoneandonlyenx/arrgo/internal/config"
 	"github.com/theoneandonlyenx/arrgo/internal/downloader"
 	"github.com/theoneandonlyenx/arrgo/internal/events"
@@ -86,6 +87,7 @@ type Handler struct {
 	showsService        *shows.Service
 	qualityService      *quality.Service
 	settingsService     SettingsService
+	apiKeys             *apikeys.Store
 	indexer             *indexer.Manager
 	managedIndexers     *indexer.Service
 	tmdb                *tmdb.Client
@@ -133,11 +135,12 @@ func (h *Handler) SetQbittorrentConnection(source QbittorrentConnectionSource) {
 }
 
 type SettingsService interface {
-	GetAPIKey() (string, error)
-	RegenerateAPIKey() (string, error)
 	Get(key string) (string, error)
 	Set(key, value string) error
 }
+
+// SetAPIKeys must be called before RegisterRoutes to serve API-key management.
+func (h *Handler) SetAPIKeys(store *apikeys.Store) { h.apiKeys = store }
 
 type DownloaderDescriptor interface {
 	Name() string
@@ -275,6 +278,10 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Route("/settings", func(r chi.Router) {
 		r.Get("/api-key", h.handleGetAPIKey)
 		r.Post("/api-key/regenerate", h.handleRegenerateAPIKey)
+		r.Get("/api-keys", h.handleListAPIKeys)
+		r.Post("/api-keys", h.handleCreateAPIKey)
+		r.Post("/api-keys/bootstrap", h.handleBootstrapAPIKey)
+		r.Post("/api-keys/{id}/revoke", h.handleRevokeAPIKey)
 		r.Get("/media", h.handleGetMediaSettings)
 		r.Put("/media", h.handleUpdateMediaSettings)
 		r.Get("/tmdb", h.handleGetTMDBSettings)

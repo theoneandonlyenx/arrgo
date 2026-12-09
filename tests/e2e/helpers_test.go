@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theoneandonlyenx/arrgo/internal/api/radarr"
 	"github.com/theoneandonlyenx/arrgo/internal/config"
 	"github.com/theoneandonlyenx/arrgo/internal/database"
 	"github.com/theoneandonlyenx/arrgo/internal/downloader"
@@ -25,8 +24,6 @@ import (
 	"github.com/theoneandonlyenx/arrgo/internal/server"
 	"github.com/theoneandonlyenx/arrgo/internal/settings"
 	"github.com/theoneandonlyenx/arrgo/internal/tmdb"
-
-	"github.com/go-chi/chi/v5"
 )
 
 // noopSearch satisfies the movie lifecycle search boundary; e2e flows grab
@@ -391,23 +388,17 @@ func SetupTestServerWithAPIKey(t *testing.T, apiKey string) *TestServer {
 		},
 	}
 
+	eventMgr := events.NewManager()
 	movieSvc := movies.NewService(db, cfg, nil, nil, nil, nil, nil, nil)
-
-	publicCfg := &radarr.Config{
-		APIKey:     apiKey,
-		MoviesPath: cfg.Media.MoviesPath,
+	settingsSvc := settings.NewService(db.DB)
+	if err := settingsSvc.Set("api_key", apiKey); err != nil {
+		t.Fatal(err)
 	}
-	api := radarr.New(publicCfg, movieSvc, nil)
-
-	r := chi.NewRouter()
-	r.Route("/api/v3", func(r chi.Router) {
-		api.RegisterRoutes(r)
-	})
-
-	ts := httptest.NewServer(r)
+	userSvc, sessionSvc := NewMockAuthServices(db.DB)
+	srv := server.New(cfg, db, nil, nil, movieSvc, nil, nil, settingsSvc, userSvc, sessionSvc, eventMgr, nil, nil, nil)
 
 	return &TestServer{
-		Server: ts,
+		Server: httptest.NewServer(srv.Handler()),
 		DB:     db,
 	}
 }

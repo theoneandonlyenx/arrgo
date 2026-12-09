@@ -49,7 +49,7 @@ func setupRootFoldersAPI(t *testing.T) (http.Handler, *movies.Service, rootfolde
 	}
 	qualitySvc := quality.NewService(quality.NewRepository(db))
 	movieSvc := movies.NewService(db, cfg, nil, nil, qualitySvc, nil, nil, nil)
-	api := New(&Config{APIKey: "test-api-key", MoviesPath: media.MoviesPath, RootFolders: roots}, movieSvc, qualitySvc)
+	api := New(&Config{MoviesPath: media.MoviesPath, RootFolders: roots}, movieSvc, qualitySvc)
 	return setupPublicRouter(api), movieSvc, list[0], extra
 }
 

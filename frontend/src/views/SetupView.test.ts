@@ -19,11 +19,11 @@ function type(el: SetupView, name: string, value: string) {
 }
 const submit = (el: SetupView) => root(el).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
 
-function stubSettings() {
+function stubSettings(bootstrap: { created?: boolean; apiKey?: string } = { created: true, apiKey: 'arrgo-key' }) {
     spy(spyOn(API.settings, 'tmdb').mockResolvedValue({ configured: false }));
     spy(spyOn(API.settings, 'media').mockResolvedValue({ moviesPath: '', showsPath: '' }));
     spy(spyOn(API.qbittorrent, 'status').mockResolvedValue({ configured: false }));
-    spy(spyOn(API.settings, 'apiKey').mockResolvedValue({ apiKey: 'arrgo-key' }));
+    spy(spyOn(API.settings, 'bootstrapAPIKey').mockResolvedValue(bootstrap as never));
     spy(spyOn(API.settings, 'completeSetup').mockResolvedValue(undefined));
 }
 
@@ -85,6 +85,16 @@ test('walks a fresh install from the admin account to done, with Docker defaults
     await settle(el);
     expect(API.settings.completeSetup).toHaveBeenCalledTimes(1);
     expect(done).toBe(true);
+});
+
+test('the done step never rotates an existing key and points to Settings', async () => {
+    stubSettings({ created: false });
+    const el = await mount(false);
+    await el.go('done');
+    await settle(el);
+    expect(heading(el)).toBe('ArrGo is ready');
+    expect(root(el).querySelector('input[aria-label="ArrGo API key"]')).toBeNull();
+    expect(root(el).textContent).toContain('Settings › API keys');
 });
 
 test('a signed-in install starts at TMDb and shows a rejected key without moving on', async () => {

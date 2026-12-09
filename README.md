@@ -172,8 +172,8 @@ under **Settings** win, so edit them there. Any option in
 
 ### Connecting Seerr
 
-In Seerr, add ArrGo twice, with port `8090` and the API key from
-**Settings > Account** in ArrGo:
+In Seerr, add ArrGo twice, with port `8090` and a key with the **Radarr** and
+**Sonarr** scopes from **Settings > API keys** in ArrGo:
 
 | In Seerr | Hostname |
 |---|---|

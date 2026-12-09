@@ -136,13 +136,6 @@ func main() {
 		log.Printf("WARNING: media root not ready: %v (library scans and imports will be unavailable)", err)
 	}
 
-	_, err = settingsSvc.GetAPIKey()
-	if err != nil {
-		log.Fatalf("Failed to get API key: %v", err)
-	}
-	log.Println("ArrGo API key initialized")
-	log.Println("Use the configured API key when connecting Seerr or other clients")
-
 	userSvc := auth.NewUserService(db.DB)
 	sessionSvc := auth.NewSessionService(db.DB)
 
