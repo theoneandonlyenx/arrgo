@@ -42,6 +42,38 @@ func (s *removalSeerr) DeleteMedia(_ context.Context, _ fulfillment.ExternalServ
 	return nil
 }
 
+// Removing a show that was re-requested after an earlier removal must cancel
+// its reopened intents again rather than replay the first cancellation.
+func TestRemoveShowAgainAfterReRequestCancelsItsIntents(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	clock := &lifecycleClock{now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	svc := NewService(db, &config.Config{}, newLifecycleTMDb(t), nil, nil, nil, nil)
+	configureLifecycle(t, svc, clock)
+	add := func() *Show {
+		show := &Show{TmdbID: 1396, Title: "Breaking Bad", Year: 2008, Status: "Ended", Monitored: true, MonitoringMode: MonitoringModeAll, WatchOrder: WatchOrderStandard, QualityProfileID: 1, RootFolderPath: "/shows"}
+		if _, err := svc.Add(show); err != nil {
+			t.Fatal(err)
+		}
+		return show
+	}
+	if _, err := svc.Remove(context.Background(), add().ID, RemoveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Remove(context.Background(), add().ID, RemoveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	intents, err := svc.lifecycle.engine.ListIntents()
+	if err != nil || len(intents) == 0 {
+		t.Fatalf("intents = %d, %v", len(intents), err)
+	}
+	for _, intent := range intents {
+		if intent.State != fulfillment.IntentCancelled && intent.State != fulfillment.IntentFulfilled {
+			t.Fatalf("intent %s is %s after the second removal; want cancelled", intent.ExternalKey, intent.State)
+		}
+	}
+}
+
 type gatedOperation struct{}
 
 // gatedRemovalSeerr mimics the managed Seerr client: every call outside an

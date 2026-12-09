@@ -61,3 +61,35 @@ func TestReAddAfterRemovalSearchesAgain(t *testing.T) {
 		t.Fatalf("re-added movie never searched: %d searches", len(search.calls))
 	}
 }
+
+// A Radarr DELETE, a re-request and a second DELETE must cancel the movie
+// again; replaying the first cancellation would leave it wanted.
+func TestCompatDeleteCancelsAgainAfterReRequest(t *testing.T) {
+	db := newTestDB(t)
+	defer db.Close()
+	clock := &lifecycleClock{now: time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)}
+	svc := NewService(db, &config.Config{Media: config.MediaConfig{MoviesPath: "/movies"}}, nil,
+		newLifecycleTMDb(t, "Released", "Colony", "2026-01-02", http.StatusOK), nil, nil, nil, nil)
+	configureLifecycle(t, svc, svc.repo, clock)
+	movie := &Movie{TmdbID: 42, Title: "Colony", Year: 2026, Monitored: true, QualityProfileID: 2, RootFolderPath: "/movies"}
+	if err := svc.Add(movie, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.CancelCompatibility(context.Background(), movie.ID); err != nil {
+		t.Fatal(err)
+	}
+	tru := true
+	if _, err := svc.UpdateCompat(movie.ID, &tru, 0); err != nil {
+		t.Fatal(err)
+	}
+	repo := svc.lifecycle.fulfillmentRepo
+	if intent, err := repo.GetIntent(movie.FulfillmentIntentID); err != nil || intent.State == fulfillment.IntentCancelled {
+		t.Fatalf("re-request left intent %#v, %v", intent, err)
+	}
+	if err := svc.CancelCompatibility(context.Background(), movie.ID); err != nil {
+		t.Fatal(err)
+	}
+	if intent, err := repo.GetIntent(movie.FulfillmentIntentID); err != nil || intent.State != fulfillment.IntentCancelled {
+		t.Fatalf("second delete left intent %#v, %v; want cancelled", intent, err)
+	}
+}
