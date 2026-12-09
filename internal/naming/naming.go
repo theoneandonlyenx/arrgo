@@ -453,7 +453,8 @@ func segment(format string, lookup func(string) string) string {
 	for i, value := range values {
 		s = strings.Replace(s, "\x00"+strconv.Itoa(i)+"\x00", value, 1)
 	}
-	return safeName(s)
+	// A leading dot would hide the folder or file ("...And Justice for All").
+	return safeName(strings.TrimLeft(s, ". "))
 }
 
 // sanitize keeps names a single path segment. It deliberately leaves ':' and
