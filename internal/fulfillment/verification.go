@@ -216,6 +216,9 @@ func (v *ContentVerifier) Verify(ctx context.Context, attemptID int64, item *Wor
 		}
 		return v.reject(ctx, attempt, "downloader_unavailable", "downloader inspect failed", nil, item, false)
 	}
+	if torrent != nil && torrent.IsSettling() && canonicalOrLegacyHash(torrent.Hash) == canonicalOrLegacyHash(attempt.DownloaderHash) {
+		return v.reject(ctx, attempt, "downloader_settling", "torrent files are moving or rechecking", nil, item, false)
+	}
 	if torrent == nil || !torrent.IsComplete() || canonicalOrLegacyHash(torrent.Hash) != canonicalOrLegacyHash(attempt.DownloaderHash) {
 		return v.reject(ctx, attempt, "downloader_not_complete", "torrent missing, changed, or incomplete", nil, item, true)
 	}
