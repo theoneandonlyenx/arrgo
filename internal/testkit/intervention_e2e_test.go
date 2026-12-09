@@ -115,8 +115,13 @@ func TestInterventionProtocolScenarios(t *testing.T) {
 		attempt := seedQueuedReconciliationAttempt(t, app, "tmdb:intervention:missing", "intervention-missing")
 		app.QBit.AddTorrent(attempt.DownloaderHash, "Example Movie 2001", "/downloads", "movies")
 		app.QBit.RemoveTorrent(attempt.DownloaderHash)
-		if err := app.Reconciler.Reconcile(context.Background()); err != nil {
-			t.Fatal(err)
+		for i := range missingConfirmLists {
+			if i > 0 {
+				app.Clock.Advance(time.Minute)
+			}
+			if err := app.Reconciler.Reconcile(context.Background()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		repo := fulfillment.NewRepository(app.DB.DB)
 		current, err := repo.GetAttempt(attempt.ID)

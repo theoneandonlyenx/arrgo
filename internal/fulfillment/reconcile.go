@@ -334,11 +334,7 @@ func (r *DownloaderReconciler) observeOne(ctx context.Context, attempt *Download
 	}
 	torrent, present := byHash[canonicalOrLegacyHash(attempt.DownloaderHash)]
 	if !present {
-		observation := &AttemptObservation{AttemptID: attempt.ID, Status: ObservationMissing, ObservedAt: now}
-		if err := r.saveObservation(r.repo, observation); err != nil {
-			return err
-		}
-		return r.replaceMissing(ctx, attempt.ID)
+		return r.observeMissing(ctx, attempt, now)
 	}
 	if attempt.SavePath != "" && torrent.SavePath != attempt.SavePath {
 		*conflicts = append(*conflicts, attempt.ID)
@@ -383,6 +379,39 @@ func (r *DownloaderReconciler) observeOne(ctx context.Context, attempt *Download
 	}
 	r.publishObservation(attempt, "", observation)
 	return nil
+}
+
+// missingConfirmLists is how many consecutive successful downloader lists must
+// miss a torrent before its attempt is replaced. One list can be stale.
+const missingConfirmLists = 3
+
+// observeMissing records a torrent absent from a successful list. The missing
+// observation keeps the time of the first miss in the streak (a present
+// observation ends it), so the streak survives restarts. Only a downloading
+// attempt is ever replaced; a finished one awaiting or under verification is
+// left to the verifier, which checks the content itself.
+func (r *DownloaderReconciler) observeMissing(ctx context.Context, attempt *DownloadAttempt, now time.Time) error {
+	since := now
+	previous, err := r.repo.GetAttemptObservation(attempt.ID)
+	switch {
+	case err == nil && previous.Status == ObservationMissing && !previous.ObservedAt.After(now):
+		since = previous.ObservedAt
+	case err != nil && !errors.Is(err, ErrNotFound):
+		return err
+	default:
+		if err := r.saveObservation(r.repo, &AttemptObservation{AttemptID: attempt.ID, Status: ObservationMissing, ObservedAt: now}); err != nil {
+			return err
+		}
+	}
+	if attempt.State != AttemptQueued && attempt.State != AttemptActive {
+		return nil
+	}
+	// shortcut: the streak is measured in cadence time, so a restart gap can
+	// confirm it in two lists; a durable list counter needs a schema column.
+	if now.Sub(since) < time.Duration(missingConfirmLists-1)*r.interval {
+		return nil
+	}
+	return r.replaceMissing(ctx, attempt.ID)
 }
 
 // replaceFailed advances only persisted failed health decisions. Removal

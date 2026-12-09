@@ -425,7 +425,7 @@ func TestDownloaderReconciliationExternalDeletionReplacesOrSchedulesRetry(t *tes
 		app.QBit.RemoveTorrent(original.DownloaderHash)
 
 		app.Restart(t)
-		processReconciliation(t, app)
+		reconcileUntilMissingConfirmed(t, app)
 
 		repo = fulfillment.NewRepository(app.DB.DB)
 		attempts, err := repo.ListAttemptsByIntent(original.IntentID)
@@ -460,7 +460,7 @@ func TestDownloaderReconciliationExternalDeletionReplacesOrSchedulesRetry(t *tes
 		activateReplacementAttempt(t, app, original)
 		app.QBit.RemoveTorrent(original.DownloaderHash)
 
-		processReconciliation(t, app)
+		reconcileUntilMissingConfirmed(t, app)
 
 		repo := fulfillment.NewRepository(app.DB.DB)
 		state, err := repo.GetRetryState(original.IntentID)

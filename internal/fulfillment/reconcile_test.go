@@ -282,11 +282,19 @@ func TestDownloaderReconcilerReconcilesObservedAttemptStates(t *testing.T) {
 
 func TestDownloaderReconcilerMissingTorrentFailsAttemptWithoutFulfilling(t *testing.T) {
 	client := &fakeReconcileClient{name: "test"}
-	repo, engine, _, reconciler := newReconcileFixture(t, client)
+	repo, engine, clock, reconciler := newReconcileFixture(t, client)
 	attempt := seedQueuedReconcileAttempt(t, engine, "missing", "abc123", "/downloads")
 
-	if err := reconciler.Reconcile(context.Background()); err != nil {
-		t.Fatalf("reconcile: %v", err)
+	for i := range missingConfirmLists {
+		if i > 0 {
+			clock.Advance(reconciler.Cadence())
+		}
+		if got, _ := repo.GetAttempt(attempt.ID); got.State != AttemptQueued {
+			t.Fatalf("attempt replaced after %d missing lists, want %d", i, missingConfirmLists)
+		}
+		if err := reconciler.Reconcile(context.Background()); err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
 	}
 	got, err := repo.GetAttempt(attempt.ID)
 	if err != nil {
