@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/theoneandonlyenx/arrgo/internal/downloader"
@@ -144,7 +145,7 @@ func (s *RemovalService) ConfigureExternalRequestCancellation(scheduler *fulfill
 				return err
 			}
 			if result.State == "pending_remote" {
-				return fmt.Errorf("Seerr cancellation remains unconfirmed")
+				return fmt.Errorf("removal is still waiting on %s", waitingOn(result))
 			}
 			return nil
 		})
@@ -230,7 +231,7 @@ func (s *RemovalService) Execute(ctx context.Context, id int64, token string) (*
 	if token == "" || token != op.ConfirmationToken {
 		return nil, fmt.Errorf("removal confirmation is invalid")
 	}
-	if op.State == "completed" {
+	if op.State == "completed" || op.State == "superseded" {
 		return op, nil
 	}
 	movie, err := s.repo.Get(op.MovieID)
@@ -251,7 +252,12 @@ func (s *RemovalService) Execute(ctx context.Context, id int64, token string) (*
 		if op.State == "preview" && intent.PolicyVersion != op.IntentVersion {
 			return nil, fmt.Errorf("removal preview is stale")
 		}
-		if op.Options.CancelFulfillment || op.Options.DeleteLibraryFile || op.Options.TombstoneMovie {
+		if superseded, err := s.superseded(op, movie); err != nil {
+			return nil, err
+		} else if superseded {
+			return s.supersede(op)
+		}
+		if fencesImports(op.Options) {
 			if err := s.fulfill.FenceImport(intent.ID, op.ID, s.clock.Now()); err != nil {
 				return nil, err
 			}
@@ -353,6 +359,11 @@ func (s *RemovalService) apply(ctx context.Context, op *RemovalOperation, movie 
 			if attempt.DownloaderHash == "" || fulfillment.IsTerminal(attempt.State.State()) {
 				continue
 			}
+			if captured, err := s.captured(op, attempt.ID); err != nil {
+				return "blocked", err.Error()
+			} else if !captured {
+				continue
+			}
 			if effect == "stop_attempt" {
 				err = s.client.Pause(ctx, attempt.DownloaderHash)
 			} else {
@@ -413,7 +424,7 @@ func (s *RemovalService) apply(ctx context.Context, op *RemovalOperation, movie 
 		if s.client == nil {
 			return "complete", "library files deleted; no downloader configured, so its copy stays"
 		}
-		kept, state, detail := s.removeDownloads(ctx, op.IntentID)
+		kept, state, detail := s.removeDownloads(ctx, op)
 		if state != "" {
 			return state, detail
 		}
@@ -441,8 +452,8 @@ func (s *RemovalService) apply(ctx context.Context, op *RemovalOperation, movie 
 // removeDownloads deletes every torrent the intent used, with its data. It
 // returns how many were kept because another title still uses them, or a
 // non-empty state when the effect cannot complete yet.
-func (s *RemovalService) removeDownloads(ctx context.Context, intentID int64) (kept int, state, detail string) {
-	attempts, err := s.fulfill.ListAttemptsByIntent(intentID)
+func (s *RemovalService) removeDownloads(ctx context.Context, op *RemovalOperation) (kept int, state, detail string) {
+	attempts, err := s.fulfill.ListAttemptsByIntent(op.IntentID)
 	if err != nil {
 		return 0, "blocked", err.Error()
 	}
@@ -451,8 +462,13 @@ func (s *RemovalService) removeDownloads(ctx context.Context, intentID int64) (k
 		if attempt.DownloaderHash == "" || seen[attempt.DownloaderHash] {
 			continue
 		}
+		if captured, err := s.captured(op, attempt.ID); err != nil {
+			return kept, "blocked", err.Error()
+		} else if !captured {
+			continue
+		}
 		seen[attempt.DownloaderHash] = true
-		err := fulfillment.RemoveReleasedDownload(ctx, s.fulfill, s.client, attempt.ID, map[int64]bool{intentID: true})
+		err := fulfillment.RemoveReleasedDownload(ctx, s.fulfill, s.client, attempt.ID, map[int64]bool{op.IntentID: true})
 		switch {
 		case err == nil, downloader.KindOf(err) == downloader.ErrKindNotFound:
 		case errors.Is(err, fulfillment.ErrProtectedMedia):
@@ -646,7 +662,7 @@ func (s *RemovalService) operation(id int64) (*RemovalOperation, error) {
 		allComplete = allComplete && e.State == "complete"
 		pendingRemote = pendingRemote || e.State == "pending_remote"
 	}
-	if op.State == "preview" {
+	if op.State == "preview" || op.State == "superseded" {
 		return &op, rows.Err()
 	}
 	if allComplete {
@@ -657,6 +673,81 @@ func (s *RemovalService) operation(id int64) (*RemovalOperation, error) {
 		op.State = "executing"
 	}
 	return &op, rows.Err()
+}
+
+func fencesImports(options RemovalOptions) bool {
+	return options.CancelFulfillment || options.DeleteLibraryFile || options.TombstoneMovie
+}
+
+// superseded reports whether the movie was requested or monitored again after
+// this removal started. Re-requesting lifts the removal's import fence and
+// re-monitors the movie, so a retry from then on would fence, cancel or delete
+// the new request's downloads and files.
+func (s *RemovalService) superseded(op *RemovalOperation, movie *Movie) (bool, error) {
+	if op.State == "preview" || op.IntentID == 0 {
+		return false, nil
+	}
+	if fencesImports(op.Options) {
+		var owner int64
+		err := s.repo.db.QueryRow(`SELECT removal_operation_id FROM fulfillment_import_fences WHERE intent_id=?`, op.IntentID).Scan(&owner)
+		if errors.Is(err, sql.ErrNoRows) {
+			return true, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("read import fence: %w", err)
+		}
+		// An older removal may still hold the fence; a newer one means the fence
+		// was lifted and placed again after this removal ran.
+		if owner > op.ID {
+			return true, nil
+		}
+	}
+	for _, effect := range op.Effects {
+		if effect.Effect == "unmonitor" && effect.State == "complete" && movie != nil && movie.Monitored {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// supersede abandons every effect not yet done; nothing more is removed.
+func (s *RemovalService) supersede(op *RemovalOperation) (*RemovalOperation, error) {
+	now := nullableTime(s.clock.Now())
+	if _, err := s.repo.db.Exec(`UPDATE movie_removal_effects SET state='superseded',detail=?,updated_at=? WHERE operation_id=? AND state!='complete'`, "the movie was requested again, so this removal stopped", now, op.ID); err != nil {
+		return nil, fmt.Errorf("supersede removal: %w", err)
+	}
+	if _, err := s.repo.db.Exec(`UPDATE movie_removal_operations SET state='superseded',updated_at=? WHERE id=?`, now, op.ID); err != nil {
+		return nil, fmt.Errorf("supersede removal: %w", err)
+	}
+	return s.operation(op.ID)
+}
+
+// captured reports whether the attempt existed when the removal was previewed.
+// Attempts created later belong to a newer request and are never touched.
+// Attempts without a creation transition predate transition history.
+func (s *RemovalService) captured(op *RemovalOperation, attemptID int64) (bool, error) {
+	transitions, err := s.fulfill.ListTransitionsByEntity(fulfillment.EntityAttempt, attemptID)
+	if err != nil {
+		return false, err
+	}
+	// Transition times have whole-second precision.
+	return len(transitions) == 0 || !transitions[0].CreatedAt.After(op.CreatedAt.Truncate(time.Second)), nil
+}
+
+// waitingOn names the service each unfinished remote effect still needs.
+func waitingOn(op *RemovalOperation) string {
+	var waiting []string
+	for _, effect := range op.Effects {
+		if effect.State != "pending_remote" {
+			continue
+		}
+		service := "the downloader"
+		if effect.Effect == "cancel_seerr_request" {
+			service = "Seerr to confirm the cancellation"
+		}
+		waiting = append(waiting, fmt.Sprintf("%s for %s (%s)", service, effect.Effect, effect.Detail))
+	}
+	return strings.Join(waiting, "; ")
 }
 
 func (s *RemovalService) canRetryAfterTombstone(op *RemovalOperation) bool {
